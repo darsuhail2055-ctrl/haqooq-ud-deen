@@ -71,7 +71,8 @@ export default function Dashboard() {
   };
 
   const performRepair = useCallback(async (isManual = false) => {
-    if (!user || !db || (isRepairingRef.current && !isManual)) return;
+    if (!user || !db) return;
+    if (isRepairingRef.current && !isManual) return;
     
     isRepairingRef.current = true;
     setIsSyncing(true);
@@ -80,13 +81,16 @@ export default function Dashboard() {
       const userRef = doc(db, 'users', user.uid);
       const snap = await getDoc(userRef);
       
+      // If doc exists, just trigger a re-render/refetch
       if (snap.exists()) {
         setRetryCount(prev => prev + 1);
         setIsSyncing(false);
         isRepairingRef.current = false;
+        if (isManual) toast({ title: "Registry Verified", description: "Your institutional profile is active and synchronized." });
         return;
       }
 
+      // If missing, attempt reconstruction
       const PRIMARY_ADMIN_EMAIL = 'darsuhail2055@gmail.com';
       const isPrimaryAdmin = user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
       
@@ -114,10 +118,10 @@ export default function Dashboard() {
       }
 
       setRetryCount(prev => prev + 1);
-      toast({ title: "Identity Re-Synchronized", description: "Access restored to institutional command center." });
+      toast({ title: "Identity Restored", description: "Institutional profile successfully re-synchronized." });
     } catch (error) {
-      console.error('Session repair failed:', error);
-      toast({ variant: "destructive", title: "Sync Failure", description: "Manual identity verification may be required." });
+      console.error('Session restoration failed:', error);
+      toast({ variant: "destructive", title: "Restoration Failed", description: "Please ensure you have a stable connection." });
     } finally {
       setIsSyncing(false);
       isRepairingRef.current = false;
@@ -125,19 +129,23 @@ export default function Dashboard() {
     }
   }, [user, db, toast]);
 
+  // Auto-Repair Trigger: If authenticated but profile is missing
   useEffect(() => {
     if (!profileLoading && !profileData && user && db && !repairAttemptedRef.current) {
       const timeout = setTimeout(() => {
         performRepair();
-      }, 2000);
+      }, 3000);
       return () => clearTimeout(timeout);
     }
   }, [profileLoading, profileData, user, db, performRepair]);
 
+  // Show Manual Sync UI if stuck for more than 10 seconds
   useEffect(() => {
     if (user && !profileData && (profileLoading || isSyncing)) {
-      const timeout = setTimeout(() => setShowManualSync(true), 5000);
+      const timeout = setTimeout(() => setShowManualSync(true), 10000);
       return () => clearTimeout(timeout);
+    } else {
+      setShowManualSync(false);
     }
   }, [user, profileData, profileLoading, isSyncing]);
 
@@ -246,18 +254,23 @@ export default function Dashboard() {
         <ShieldAlert className="text-primary animate-pulse" size={80} />
         <div className="space-y-2">
           <h2 className="text-3xl font-black uppercase italic tracking-tighter text-white">Identity Desynchronized</h2>
-          <p className="text-xs text-muted-foreground uppercase font-bold tracking-[0.2em]">Institutional Profile Handshake Failed</p>
+          <p className="text-xs text-muted-foreground uppercase font-bold tracking-[0.2em]">Institutional Profile Handshake Delayed</p>
         </div>
         
         <div className="max-w-md w-full p-8 bg-zinc-950 border border-white/5 rounded-[2.5rem] shadow-2xl space-y-6">
           <AlertTriangle className="mx-auto text-primary" />
           <p className="text-[10px] font-bold text-white uppercase tracking-widest leading-relaxed">
-            Your session is authenticated, but your institutional profile record is not responding. 
-            Force a recovery or exit the session.
+            Your authenticated session is active, but your institutional registry record is not responding. 
+            Force a recovery or exit the session to retry.
           </p>
           <div className="flex flex-col gap-3">
-            <Button onClick={() => performRepair(true)} className="w-full gap-2 bg-primary hover:bg-primary/90 text-white rounded-2xl uppercase font-black tracking-widest text-[10px] h-14 px-8 shadow-xl shadow-primary/20">
-              <RefreshCw size={18} /> Restore Identity Registry
+            <Button 
+              onClick={() => performRepair(true)} 
+              disabled={isSyncing}
+              className="w-full gap-2 bg-primary hover:bg-primary/90 text-white rounded-2xl uppercase font-black tracking-widest text-[10px] h-14 px-8 shadow-xl shadow-primary/20"
+            >
+              {isSyncing ? <Loader2 className="animate-spin" size={18} /> : <RefreshCw size={18} />}
+              Restore Identity Registry
             </Button>
             <Button variant="outline" onClick={handleLogout} className="w-full gap-2 border-white/10 text-white rounded-2xl uppercase font-black tracking-widest text-[10px] h-14 px-8 hover:bg-white/5">
               <LogOut size={18} /> Sign Out
@@ -515,5 +528,24 @@ export default function Dashboard() {
         </AlertDialogContent>
       </AlertDialog>
     </DashboardLayout>
+  );
+}
+
+function StatCard({ title, value, icon, trend, color, iconColor }: { title: string, value: string, icon: React.ReactNode, trend: string, color: string, iconColor?: string }) {
+  return (
+    <Card className={cn("rounded-[2rem] overflow-hidden transition-all hover:scale-[1.02]", color)}>
+      <CardContent className="p-8">
+        <div className="flex justify-between items-start mb-6">
+          <div className={cn("p-4 rounded-2xl bg-white/10", iconColor || "text-white")}>
+            {icon}
+          </div>
+          <p className="text-[10px] font-black uppercase tracking-widest opacity-60 italic">{trend}</p>
+        </div>
+        <div className="space-y-1">
+          <p className="text-[11px] font-black uppercase tracking-widest opacity-70 text-white">{title}</p>
+          <p className="text-4xl font-black italic tracking-tighter text-white">{value}</p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

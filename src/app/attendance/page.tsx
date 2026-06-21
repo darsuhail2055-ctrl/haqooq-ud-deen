@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { CalendarIcon, Loader2, PieChart, ShieldAlert, RefreshCw, CheckCircle2, LogOut } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, ShieldAlert, RefreshCw, CheckCircle2, LogOut, LayoutDashboard } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { format } from 'date-fns';
@@ -20,6 +20,7 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
@@ -32,7 +33,7 @@ export default function AttendancePage() {
   const [saving, setSaving] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  // Authentication Guard: Redirect unauthenticated users back to login
+  // Authentication Guard
   useEffect(() => {
     if (!userLoading && !user) {
       router.push('/');
@@ -55,6 +56,11 @@ export default function AttendancePage() {
       await signOut(auth);
       router.push('/');
     }
+  };
+
+  const handleReSync = () => {
+    setRetryCount(prev => prev + 1);
+    toast({ title: "Re-Syncing...", description: "Re-establishing institutional registry handshake." });
   };
 
   const studentsQuery = useMemoFirebase(() => {
@@ -153,8 +159,8 @@ export default function AttendancePage() {
           <p className="text-[9px] text-muted-foreground uppercase font-bold tracking-tight opacity-40">Initial handshakes are critical for security</p>
         </div>
         <div className="flex flex-col gap-2 w-full max-w-xs pt-8">
-           <Button variant="outline" className="h-10 border-white/10 text-white rounded-xl uppercase font-black text-[9px] tracking-widest" onClick={() => setRetryCount(prev => prev + 1)}>
-             <RefreshCw size={14} className="mr-2" /> Re-Sync
+           <Button variant="outline" className="h-10 border-white/10 text-white rounded-xl uppercase font-black text-[9px] tracking-widest" onClick={handleReSync}>
+             <RefreshCw size={14} className="mr-2" /> Re-Sync Session
            </Button>
            <Button variant="ghost" className="h-10 text-white/40 hover:text-white rounded-xl uppercase font-black text-[9px] tracking-widest" onClick={handleLogout}>
              <LogOut size={14} className="mr-2" /> Sign Out
@@ -164,17 +170,17 @@ export default function AttendancePage() {
     );
   }
 
-  if (!user) return null; // Component will redirect in useEffect
+  if (!user) return null; 
 
   if (!profileData) {
     return (
       <div className="flex flex-col items-center justify-center h-screen p-8 text-center bg-black">
         <ShieldAlert className="text-primary mb-6 animate-pulse" size={64} />
         <h2 className="text-3xl font-black text-white uppercase italic tracking-tighter">Access Desynchronized</h2>
-        <p className="text-muted-foreground uppercase font-bold text-[10px] tracking-widest mt-2">Identity verification required</p>
+        <p className="text-muted-foreground uppercase font-bold text-[10px] tracking-widest mt-2">Institutional profile record not found</p>
         <div className="flex flex-col gap-3 w-full max-w-xs mt-10">
-          <Button className="bg-primary text-white font-black uppercase tracking-widest text-[10px] h-14 rounded-2xl shadow-xl shadow-primary/20" onClick={() => setRetryCount(prev => prev + 1)}>
-            <RefreshCw className="mr-2" size={18} /> Restore Registry
+          <Button asChild className="bg-primary text-white font-black uppercase tracking-widest text-[10px] h-14 rounded-2xl shadow-xl shadow-primary/20">
+            <Link href="/dashboard"><LayoutDashboard className="mr-2" size={18} /> Visit Dashboard for Repair</Link>
           </Button>
           <Button variant="outline" className="border-white/10 text-white font-black uppercase tracking-widest text-[10px] h-14 rounded-2xl" onClick={handleLogout}>
             <LogOut className="mr-2" size={18} /> Exit Session
