@@ -140,7 +140,7 @@ export default function LoginPage() {
 
       const userProfile: User = {
         id: firebaseUser.uid,
-        name,
+        name: name || 'Institutional Member',
         email: email.toLowerCase(),
         role: finalRole,
         status: 'Active',
@@ -214,10 +214,6 @@ export default function LoginPage() {
       setResetLoading(false);
     }
   };
-
-  // We no longer block the entire page on userLoading.
-  // This prevents the "Awaiting Synchronization" screen on new devices.
-  // Instead, the form is visible, and the useEffect handles the redirect if a session exists.
 
   return (
     <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 selection:bg-primary/30">

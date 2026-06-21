@@ -231,7 +231,7 @@ export default function Dashboard() {
         <div className="text-center space-y-2">
           <p className="text-xs font-black animate-pulse text-white tracking-[0.5em] uppercase italic">DARESGHA HAQOOQ UD DEEN</p>
           <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.3em]">
-            {isSyncing ? 'Synchronizing Identity Registry...' : 'Awaiting Institutional Session...'}
+            {user ? (isSyncing ? 'Synchronizing Identity Registry...' : 'Awaiting Institutional Session...') : 'Checking Credentials...'}
           </p>
         </div>
       </div>
@@ -515,29 +515,5 @@ export default function Dashboard() {
         </AlertDialogContent>
       </AlertDialog>
     </DashboardLayout>
-  );
-}
-
-function StatCard({ title, value, icon, trend, color, iconColor }: { title: string, value: string, icon: React.ReactNode, trend?: string, color?: string, iconColor?: string }) {
-  return (
-    <Card className={cn("border-none shadow-2xl transition-all group overflow-hidden rounded-3xl", color)}>
-      <CardContent className="p-8 relative">
-        <div className="flex items-center justify-between mb-6">
-          <div className={cn(
-            "p-3 rounded-2xl shadow-lg",
-            iconColor ? "bg-black/40" : "bg-white/20",
-            iconColor || "text-white"
-          )}>
-            {icon}
-          </div>
-          {trend && <Badge variant="secondary" className="text-[8px] uppercase font-black tracking-widest bg-white/10 text-white border-none px-2 rounded-lg">
-            {trend}
-          </Badge>}
-        </div>
-        <p className="text-[9px] text-white/60 uppercase font-black tracking-widest">{title}</p>
-        <p className="text-4xl font-black mt-2 tracking-tighter text-white italic">{value}</p>
-        <div className="absolute -bottom-6 -right-6 w-32 h-32 bg-white/5 rounded-full blur-3xl"></div>
-      </CardContent>
-    </Card>
   );
 }
