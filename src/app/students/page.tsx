@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { Card, CardContent } from '@/components/ui/card';
@@ -21,10 +21,12 @@ import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useRouter } from 'next/navigation';
 
 export default function StudentsPage() {
   const { user, loading: userLoading } = useUser();
   const db = useFirestore();
+  const router = useRouter();
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -44,6 +46,13 @@ export default function StudentsPage() {
     avatar: '',
     gender: 'Male',
   });
+
+  // Authentication Guard: Redirect unauthenticated users back to login
+  useEffect(() => {
+    if (!userLoading && !user) {
+      router.push('/');
+    }
+  }, [user, userLoading, router]);
 
   const profileDocRef = useMemoFirebase(() => {
     if (!db || !user) return null;
@@ -154,6 +163,8 @@ export default function StudentsPage() {
   });
 
   if (userLoading || profileLoading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-primary" /></div>;
+
+  if (!user) return null; // Component will redirect in useEffect
 
   return (
     <DashboardLayout user={profileData as User || { role: 'STUDENT' }}>

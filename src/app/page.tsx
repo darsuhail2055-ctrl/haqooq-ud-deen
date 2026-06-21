@@ -49,6 +49,7 @@ export default function LoginPage() {
   const { toast } = useToast();
 
   useEffect(() => {
+    // If a user is already authenticated, redirect them to the dashboard immediately
     if (!userLoading && user) {
       router.push('/dashboard');
     }
@@ -214,16 +215,9 @@ export default function LoginPage() {
     }
   };
 
-  if (userLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-black gap-6">
-        <Loader2 className="animate-spin text-primary" size={60} />
-        <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white/40 animate-pulse italic">
-          Synchronizing Registry...
-        </p>
-      </div>
-    );
-  }
+  // We no longer block the entire page on userLoading.
+  // This prevents the "Awaiting Synchronization" screen on new devices.
+  // Instead, the form is visible, and the useEffect handles the redirect if a session exists.
 
   return (
     <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 selection:bg-primary/30">

@@ -32,6 +32,13 @@ export default function AttendancePage() {
   const [saving, setSaving] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
+  // Authentication Guard: Redirect unauthenticated users back to login
+  useEffect(() => {
+    if (!userLoading && !user) {
+      router.push('/');
+    }
+  }, [user, userLoading, router]);
+
   const profileDocRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
@@ -156,6 +163,8 @@ export default function AttendancePage() {
       </div>
     );
   }
+
+  if (!user) return null; // Component will redirect in useEffect
 
   if (!profileData) {
     return (
