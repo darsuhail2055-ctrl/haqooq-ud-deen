@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
+import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc, useAuth } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,16 +11,18 @@ import {
   Users, Calendar, GraduationCap, Loader2, Heart, 
   ShieldAlert, ClipboardCheck,
   Megaphone, Clock, Send, Plus, RefreshCw,
-  Trash2, Code2, ShieldCheck, UserPlus, AlertTriangle
+  Trash2, Code2, ShieldCheck, UserPlus, AlertTriangle, LogOut
 } from 'lucide-react';
 import Link from 'next/link';
 import { collection, query, limit, orderBy, doc, where, setDoc, deleteDoc, getDoc } from 'firebase/firestore';
+import { signOut } from 'firebase/auth';
 import { User, Notice, Student, AttendanceRecord, Parent } from '@/lib/types';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { useRouter } from 'next/navigation';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,7 +36,9 @@ import {
 
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
+  const auth = useAuth();
   const db = useFirestore();
+  const router = useRouter();
   const { toast } = useToast();
   const [activeChildId, setActiveChildId] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
@@ -52,6 +56,13 @@ export default function Dashboard() {
 
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileDocRef);
 
+  const handleLogout = async () => {
+    if (auth) {
+      await signOut(auth);
+      router.push('/');
+    }
+  };
+
   const performRepair = useCallback(async (isManual = false) => {
     if (!user || !db || (isRepairingRef.current && !isManual)) return;
     
@@ -62,7 +73,6 @@ export default function Dashboard() {
       const userRef = doc(db, 'users', user.uid);
       const snap = await getDoc(userRef);
       
-      // If profile already exists, just refresh the state
       if (snap.exists()) {
         setRetryCount(prev => prev + 1);
         setIsSyncing(false);
@@ -70,7 +80,6 @@ export default function Dashboard() {
         return;
       }
 
-      // Restore based on institutional defaults
       const PRIMARY_ADMIN_EMAIL = 'darsuhail2055@gmail.com';
       const isPrimaryAdmin = user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
       
@@ -85,7 +94,6 @@ export default function Dashboard() {
 
       await setDoc(userRef, repairedProfile, { merge: true });
       
-      // If student, create student record too
       if (repairedProfile.role === 'STUDENT') {
         await setDoc(doc(db, 'students', user.uid), {
           id: user.uid,
@@ -110,23 +118,21 @@ export default function Dashboard() {
     }
   }, [user, db, toast]);
 
-  // Handle auto-recovery if profile is missing after initial load
   useEffect(() => {
     if (!profileLoading && !profileData && user && db && !repairAttemptedRef.current) {
       const timeout = setTimeout(() => {
         performRepair();
-      }, 1500); // Small grace period
+      }, 2000);
       return () => clearTimeout(timeout);
     }
   }, [profileLoading, profileData, user, db, performRepair]);
 
-  // Show manual sync if stuck too long
   useEffect(() => {
-    if (user && !profileData && !profileLoading) {
+    if (user && !profileData && (profileLoading || isSyncing)) {
       const timeout = setTimeout(() => setShowManualSync(true), 5000);
       return () => clearTimeout(timeout);
     }
-  }, [user, profileData, profileLoading]);
+  }, [user, profileData, profileLoading, isSyncing]);
 
   const role = profileData?.role;
   const isAdmin = role === 'PRIMARY_ADMIN' || role === 'SUB_ADMIN';
@@ -211,7 +217,7 @@ export default function Dashboard() {
       .finally(() => setDeleteNoticeId(null));
   };
 
-  if (userLoading || profileLoading || isSyncing) {
+  if (userLoading || ((profileLoading || isSyncing) && !showManualSync)) {
     return (
       <div className="flex flex-col items-center justify-center h-screen space-y-6 bg-black">
         <Loader2 className="animate-spin text-primary" size={64} />
@@ -225,7 +231,7 @@ export default function Dashboard() {
     );
   }
 
-  if (!profileData) {
+  if (!profileData || showManualSync) {
     return (
       <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center space-y-6">
         <ShieldAlert className="text-primary animate-pulse" size={80} />
@@ -234,20 +240,21 @@ export default function Dashboard() {
           <p className="text-xs text-muted-foreground uppercase font-bold tracking-[0.2em]">Institutional Profile Handshake Failed</p>
         </div>
         
-        {showManualSync ? (
-          <div className="max-w-md p-8 bg-zinc-950 border border-primary/20 rounded-[2.5rem] shadow-2xl space-y-6 animate-in fade-in zoom-in">
-            <AlertTriangle className="mx-auto text-primary" />
-            <p className="text-[10px] font-bold text-white uppercase tracking-widest leading-relaxed">
-              Your session is authenticated, but your institutional profile record is not responding. 
-              Click below to force a high-priority identity restoration.
-            </p>
+        <div className="max-w-md w-full p-8 bg-zinc-950 border border-white/5 rounded-[2.5rem] shadow-2xl space-y-6">
+          <AlertTriangle className="mx-auto text-primary" />
+          <p className="text-[10px] font-bold text-white uppercase tracking-widest leading-relaxed">
+            Your session is authenticated, but your institutional profile record is not responding. 
+            Force a recovery or exit the session.
+          </p>
+          <div className="flex flex-col gap-3">
             <Button onClick={() => performRepair(true)} className="w-full gap-2 bg-primary hover:bg-primary/90 text-white rounded-2xl uppercase font-black tracking-widest text-[10px] h-14 px-8 shadow-xl shadow-primary/20">
               <RefreshCw size={18} /> Restore Identity Registry
             </Button>
+            <Button variant="outline" onClick={handleLogout} className="w-full gap-2 border-white/10 text-white rounded-2xl uppercase font-black tracking-widest text-[10px] h-14 px-8 hover:bg-white/5">
+              <LogOut size={18} /> Sign Out
+            </Button>
           </div>
-        ) : (
-          <p className="text-[10px] font-black uppercase tracking-widest text-primary/40 animate-pulse">Retrying Linkage...</p>
-        )}
+        </div>
       </div>
     );
   }

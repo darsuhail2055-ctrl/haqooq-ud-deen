@@ -60,8 +60,8 @@ export function AppSidebar({ role }: { role: Role }) {
   const handleLogout = async () => {
     if (auth) {
       await signOut(auth);
+      router.push('/');
     }
-    router.push('/');
   };
 
   const filteredItems = navItems.filter(
@@ -139,9 +139,19 @@ export function AppSidebar({ role }: { role: Role }) {
 
 export function MobileNav({ role }: { role: Role }) {
   const pathname = usePathname();
+  const auth = useAuth();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    if (auth) {
+      await signOut(auth);
+      router.push('/');
+    }
+  };
+
   const filteredItems = navItems
     .filter((item) => item.roles.includes('ALL') || (role && item.roles.includes(role)))
-    .slice(0, 5);
+    .slice(0, 4);
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-zinc-950/80 backdrop-blur-2xl border-t border-white/5 flex justify-around md:hidden z-50 py-3 h-20 safe-area-bottom shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
@@ -167,6 +177,12 @@ export function MobileNav({ role }: { role: Role }) {
           </span>
         </Link>
       ))}
+      <button onClick={handleLogout} className="flex flex-col items-center justify-center gap-1.5 px-3 group">
+        <div className="p-2 rounded-xl text-muted-foreground group-hover:text-primary transition-all duration-300">
+          <LogOut size={18} />
+        </div>
+        <span className="text-[10px] font-bold uppercase tracking-tight text-muted-foreground">Exit</span>
+      </button>
     </nav>
   );
 }

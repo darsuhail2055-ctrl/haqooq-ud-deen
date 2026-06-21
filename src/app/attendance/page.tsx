@@ -3,12 +3,12 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, useAuth } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { CalendarIcon, Loader2, PieChart, ShieldAlert, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, ShieldAlert, RefreshCw, CheckCircle2, LogOut } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { format } from 'date-fns';
@@ -18,10 +18,14 @@ import { Student, AttendanceRecord, User } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { signOut } from 'firebase/auth';
+import { useRouter } from 'next/navigation';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
+  const auth = useAuth();
   const db = useFirestore();
+  const router = useRouter();
   const { toast } = useToast();
   const [date, setDate] = useState<Date>(new Date());
   const [attendance, setAttendance] = useState<Record<string, string>>({});
@@ -38,6 +42,13 @@ export default function AttendancePage() {
   const isStaff = role === 'PRIMARY_ADMIN' || role === 'SUB_ADMIN' || role === 'TEACHER';
   const isParent = role === 'PARENT';
   const isStudent = role === 'STUDENT';
+
+  const handleLogout = async () => {
+    if (auth) {
+      await signOut(auth);
+      router.push('/');
+    }
+  };
 
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !profileData || !role) return null;
@@ -128,22 +139,38 @@ export default function AttendancePage() {
 
   if (userLoading || profileLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen space-y-4 bg-black text-white">
+      <div className="flex flex-col items-center justify-center h-screen space-y-6 bg-black text-white p-8 text-center">
         <Loader2 className="animate-spin text-primary" size={40} />
-        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse italic">Syncing Registry Identity...</p>
+        <div className="space-y-2">
+          <p className="text-[10px] font-black uppercase tracking-widest animate-pulse italic text-primary">Syncing Registry Identity...</p>
+          <p className="text-[9px] text-muted-foreground uppercase font-bold tracking-tight opacity-40">Initial handshakes are critical for security</p>
+        </div>
+        <div className="flex flex-col gap-2 w-full max-w-xs pt-8">
+           <Button variant="outline" className="h-10 border-white/10 text-white rounded-xl uppercase font-black text-[9px] tracking-widest" onClick={() => setRetryCount(prev => prev + 1)}>
+             <RefreshCw size={14} className="mr-2" /> Re-Sync
+           </Button>
+           <Button variant="ghost" className="h-10 text-white/40 hover:text-white rounded-xl uppercase font-black text-[9px] tracking-widest" onClick={handleLogout}>
+             <LogOut size={14} className="mr-2" /> Sign Out
+           </Button>
+        </div>
       </div>
     );
   }
 
   if (!profileData) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen p-6 text-center bg-black">
+      <div className="flex flex-col items-center justify-center h-screen p-8 text-center bg-black">
         <ShieldAlert className="text-primary mb-6 animate-pulse" size={64} />
         <h2 className="text-3xl font-black text-white uppercase italic tracking-tighter">Access Desynchronized</h2>
         <p className="text-muted-foreground uppercase font-bold text-[10px] tracking-widest mt-2">Identity verification required</p>
-        <Button variant="outline" className="mt-8 border-primary text-primary font-black uppercase tracking-widest text-[10px] h-12 px-8 rounded-xl" onClick={() => setRetryCount(prev => prev + 1)}>
-          <RefreshCw className="mr-2" size={18} /> Re-Sync Session
-        </Button>
+        <div className="flex flex-col gap-3 w-full max-w-xs mt-10">
+          <Button className="bg-primary text-white font-black uppercase tracking-widest text-[10px] h-14 rounded-2xl shadow-xl shadow-primary/20" onClick={() => setRetryCount(prev => prev + 1)}>
+            <RefreshCw className="mr-2" size={18} /> Restore Registry
+          </Button>
+          <Button variant="outline" className="border-white/10 text-white font-black uppercase tracking-widest text-[10px] h-14 rounded-2xl" onClick={handleLogout}>
+            <LogOut className="mr-2" size={18} /> Exit Session
+          </Button>
+        </div>
       </div>
     );
   }
