@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Loader2, AlertCircle, Search as SearchIcon, KeyRound, Mail, Code2, ArrowRight } from 'lucide-react';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
-import { doc, getDoc, setDoc, writeBatch, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, writeBatch, collection, query, where, getDocs } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -40,7 +40,6 @@ export default function LoginPage() {
   const [className, setClassName] = useState('');
   const [rollNumber, setRollNumber] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
-  const [studentNameSearch, setStudentNameSearch] = useState('');
 
   const router = useRouter();
   const auth = useAuth();
@@ -49,7 +48,6 @@ export default function LoginPage() {
   const { toast } = useToast();
 
   useEffect(() => {
-    // If a user is already authenticated, redirect them to the dashboard immediately
     if (!userLoading && user) {
       router.push('/dashboard');
     }
@@ -62,50 +60,31 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
 
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(email)) {
-      setError("Please enter a valid institutional email address.");
-      setLoading(false);
-      return;
-    }
-
     try {
       if (mode === 'login') {
         const cred = await signInWithEmailAndPassword(auth, email, password);
         const userDoc = await getDoc(doc(db, 'users', cred.user.uid));
         
         if (userDoc.exists() && userDoc.data().status === 'Inactive') {
-          setError("This account has been suspended. Please contact the system administrator.");
+          setError("This account has been suspended by the administration.");
           await auth.signOut();
           setLoading(false);
           return;
         }
         
-        toast({ title: "Authorized", description: "Identity verified. Loading your command center..." });
+        toast({ title: "Authorized", description: "Identity verified. Loading dashboard..." });
         router.push('/dashboard');
       } else {
-        if (!name || name.trim().length < 3) {
-          setError("Full name is required for institutional registration.");
-          setLoading(false);
-          return;
-        }
-        if (password.length < 6) {
-          setError("Security code must be at least 6 characters.");
-          setLoading(false);
-          return;
-        }
         await finalizeSignup();
       }
     } catch (err: any) {
-      console.error("Auth Failure:", err);
+      console.error("Auth Error:", err);
       if (err.code === 'auth/invalid-credential') {
-        setError("The email or security code entered is incorrect. Please try again.");
+        setError("The email or security code is incorrect.");
       } else if (err.code === 'auth/email-already-in-use') {
-        setError("This email is already registered in our system.");
-      } else if (err.code === 'auth/weak-password') {
-        setError("The security code is too weak. Use a stronger one.");
+        setError("This email is already registered.");
       } else {
-        setError(err.message || "Institutional credential verification failed.");
+        setError(err.message || "An institutional verification error occurred.");
       }
       setLoading(false);
     }
@@ -121,15 +100,9 @@ export default function LoginPage() {
       let linkedStudentIds: string[] = [];
       const batch = writeBatch(db);
 
-      if (finalRole === 'PARENT' && (studentSearch || studentNameSearch)) {
+      if (finalRole === 'PARENT' && studentSearch) {
         const studentRefCol = collection(db, 'students');
-        let q;
-        if (studentSearch) {
-          q = query(studentRefCol, where('rollNumber', '==', studentSearch));
-        } else {
-          q = query(studentRefCol, where('name', '==', studentNameSearch));
-        }
-        
+        const q = query(studentRefCol, where('rollNumber', '==', studentSearch));
         const studentSnap = await getDocs(q);
         if (!studentSnap.empty) {
           const studentDoc = studentSnap.docs[0];
@@ -140,7 +113,7 @@ export default function LoginPage() {
 
       const userProfile: User = {
         id: firebaseUser.uid,
-        name: name || 'Institutional Member',
+        name: name || 'Member',
         email: email.toLowerCase(),
         role: finalRole,
         status: 'Active',
@@ -152,16 +125,15 @@ export default function LoginPage() {
         studentIds: linkedStudentIds,
       };
 
-      const cleanProfile = JSON.parse(JSON.stringify(userProfile));
-      batch.set(doc(db, 'users', firebaseUser.uid), cleanProfile);
+      batch.set(doc(db, 'users', firebaseUser.uid), userProfile);
 
       if (finalRole === 'STUDENT') {
         const studentRecord: Student = {
           id: firebaseUser.uid,
           name,
           email: email.toLowerCase(),
-          className: className || 'Unassigned',
-          rollNumber: rollNumber || `GEN-${Date.now().toString().slice(-4)}`,
+          className: className || 'Pending',
+          rollNumber: rollNumber || `S-${Date.now().toString().slice(-4)}`,
           gender: gender || 'Male',
           section: 'A',
         };
@@ -177,226 +149,160 @@ export default function LoginPage() {
       }
 
       await batch.commit();
-      toast({ title: "Registry Created", description: "Institutional identity synchronized successfully." });
+      toast({ title: "Registry Created", description: "Your institutional profile is active." });
       router.push('/dashboard');
     } catch (err: any) {
-      setError(err.message || "Failed to establish institutional profile.");
+      setError(err.message || "Failed to establish registry profile.");
       setLoading(false);
     }
   };
 
   const handleForgotPassword = async () => {
     if (!auth || !resetEmail) return;
-    
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(resetEmail)) {
-      toast({ variant: "destructive", title: "Invalid Email", description: "Please enter a correctly formatted institutional email." });
-      return;
-    }
-
     setResetLoading(true);
     try {
       await sendPasswordResetEmail(auth, resetEmail);
-      toast({ 
-        title: "Recovery Sent", 
-        description: "A password reset link has been dispatched to your inbox. Please check your email." 
-      });
+      toast({ title: "Recovery Sent", description: "Check your inbox for the reset link." });
       setIsResetOpen(false);
-      setResetEmail('');
     } catch (err: any) {
-      console.error("Reset Failure:", err);
-      if (err.code === 'auth/user-not-found') {
-        toast({ variant: "destructive", title: "Not Found", description: "No account is registered with this email address." });
-      } else {
-        toast({ variant: "destructive", title: "Dispatch Failed", description: "We couldn't send the recovery email at this time. Please try again later." });
-      }
+      toast({ variant: "destructive", title: "Error", description: "No account found with this email." });
     } finally {
       setResetLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 selection:bg-primary/30">
-      <div className="mb-12 flex flex-col items-center text-center space-y-6 animate-in fade-in slide-in-from-top-4 duration-700">
-        <Logo size={100} showText={false} />
-        <div className="space-y-2">
-          <h1 className="text-5xl font-black text-white tracking-tighter uppercase italic leading-none">
-            DARESGHA HAQOOQ UD <span className="text-primary">DEEN</span>
-          </h1>
-          <div className="space-y-1">
-            <p className="text-[10px] font-black uppercase tracking-[0.4em] text-muted-foreground opacity-60 italic"> INSTITUTIONAL SECURITY SUITE </p>
-            <p className="text-[9px] font-black uppercase tracking-[0.2em] text-primary"> ZAKIR HUSSAIN SHAH </p>
-          </div>
-        </div>
+    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-6 sm:p-12 overflow-y-auto">
+      <div className="mb-10 text-center animate-in fade-in slide-in-from-top-4 duration-1000">
+        <Logo size={80} showText={false} className="mx-auto mb-6" />
+        <h1 className="text-4xl font-black text-white tracking-tighter uppercase italic leading-none mb-2">
+          HAQOOQ UD <span className="text-primary">DEEN</span>
+        </h1>
+        <p className="text-[10px] font-black uppercase tracking-[0.4em] text-muted-foreground opacity-60 italic">DARESGHA INSTITUTIONAL SUITE</p>
       </div>
 
-      <Card className="w-full max-w-lg shadow-2xl border-white/5 bg-zinc-950/40 backdrop-blur-3xl overflow-y-auto max-h-[90vh] rounded-3xl border">
+      <Card className="w-full max-w-lg border-white/5 bg-zinc-950/40 backdrop-blur-3xl rounded-[2.5rem] shadow-2xl overflow-hidden">
         <CardHeader className="text-center pb-2 border-b border-white/5 bg-white/2">
-          <CardTitle className="text-2xl font-black text-white tracking-tight uppercase italic">
-            {mode === 'login' ? 'Authorized Access' : 'Institutional Registry'}
-          </CardTitle>
-          <CardDescription className="text-muted-foreground font-bold tracking-tight text-[10px] uppercase opacity-70 mt-1">
-            System Identity Verification & Guarding
-          </CardDescription>
+          <CardTitle className="text-xl font-black text-white uppercase italic">{mode === 'login' ? 'Authorized Entry' : 'New Registry'}</CardTitle>
+          <CardDescription className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Institutional Credential Verification</CardDescription>
         </CardHeader>
         
         <form onSubmit={handleAuth}>
-          <CardContent className="space-y-6 pt-8 px-8">
+          <CardContent className="space-y-6 pt-8 px-6 sm:px-10">
             {error && (
-              <Alert variant="destructive" className="bg-primary/10 border-primary/20 text-primary rounded-2xl animate-in zoom-in-95">
+              <Alert variant="destructive" className="bg-primary/10 border-primary/20 text-primary rounded-2xl">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle className="font-black text-[10px] uppercase tracking-widest">Security Exception</AlertTitle>
-                <AlertDescription className="text-[11px] font-bold opacity-80 uppercase">{error}</AlertDescription>
+                <AlertDescription className="text-xs font-bold uppercase">{error}</AlertDescription>
               </Alert>
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="email" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Institutional Email</Label>
+              <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Email Registry</Label>
               <div className="relative">
                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-primary/40" size={16} />
-                <Input id="email" type="email" placeholder="name@institute.com" value={email} onChange={(e) => setEmail(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl focus-visible:ring-primary focus-visible:border-primary text-white font-bold pl-12" />
+                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="h-14 bg-white/5 border-white/10 rounded-2xl font-bold text-white pl-12" placeholder="name@institute.com" />
               </div>
             </div>
             
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Security Code</Label>
+              <div className="flex justify-between items-center">
+                <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Security Code</Label>
                 {mode === 'login' && (
                   <Dialog open={isResetOpen} onOpenChange={setIsResetOpen}>
                     <DialogTrigger asChild>
-                      <Button variant="link" className="px-0 font-black text-[10px] text-primary uppercase tracking-tighter" type="button">Forgot Code?</Button>
+                      <Button variant="link" className="px-0 h-auto font-black text-[10px] text-primary uppercase" type="button">Lost Code?</Button>
                     </DialogTrigger>
-                    <DialogContent className="bg-zinc-950 border-white/10 rounded-3xl border text-white">
+                    <DialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
                       <DialogHeader>
-                        <DialogTitle className="text-xl font-black uppercase italic text-white tracking-tight">Recovery Dispatch</DialogTitle>
-                        <DialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest">
-                          A password reset link will be sent to your registered institutional email.
-                        </DialogDescription>
+                        <DialogTitle className="font-black uppercase italic">Security Recovery</DialogTitle>
+                        <DialogDescription className="text-xs">Enter your email to receive a recovery link.</DialogDescription>
                       </DialogHeader>
-                      <div className="space-y-4 py-6">
-                        <div className="space-y-2">
-                          <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Identity Email</Label>
-                          <div className="relative">
-                            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-primary" size={16} />
-                            <Input placeholder="name@institute.com" className="pl-12 h-12 bg-white/5 border-white/10 rounded-xl font-bold text-white border-white/5" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} />
-                          </div>
-                        </div>
+                      <div className="py-4">
+                        <Input placeholder="name@institute.com" className="h-12 bg-white/5 border-white/10 rounded-xl" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} />
                       </div>
                       <DialogFooter>
-                        <Button onClick={handleForgotPassword} disabled={resetLoading || !resetEmail} className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 font-black uppercase tracking-widest text-[10px] shadow-lg text-white border-none">
-                          {resetLoading ? <Loader2 className="animate-spin mr-2" size={16} /> : <KeyRound className="mr-2" size={16} />}
-                          Dispatch Recovery Link
+                        <Button onClick={handleForgotPassword} disabled={resetLoading} className="w-full bg-primary text-white font-black uppercase tracking-widest text-[10px] h-12 rounded-xl">
+                          {resetLoading ? <Loader2 className="animate-spin" /> : "Dispatch Recovery Link"}
                         </Button>
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
                 )}
               </div>
-              <div className="relative">
-                <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 text-primary/40 z-10" size={16} />
-                <PasswordInput id="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl focus-visible:ring-primary focus-visible:border-primary text-white font-bold pl-12" />
-              </div>
+              <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required className="h-14 bg-white/5 border-white/10 rounded-2xl font-bold text-white" />
             </div>
 
             {mode === 'signup' && (
-              <div className="space-y-8 pt-8 border-t border-white/5 animate-in fade-in slide-in-from-bottom-2 duration-500">
+              <div className="space-y-6 pt-6 border-t border-white/5 animate-in slide-in-from-bottom-2">
                 <div className="space-y-3">
-                  <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Assigned Institutional Role</Label>
+                  <Label className="text-[10px] font-black uppercase tracking-widest text-primary">Institutional Role</Label>
                   <RadioGroup value={role} onValueChange={(v) => setRole(v as Role)} className="grid grid-cols-3 gap-3">
                     {['STUDENT', 'PARENT', 'TEACHER'].map((r) => (
                       <div key={r} className={cn(
-                        "flex items-center space-x-2 border-2 rounded-2xl p-4 cursor-pointer transition-all",
-                        role === r ? "border-primary bg-primary/10" : "border-white/5 bg-white/5 hover:border-white/20"
+                        "flex items-center space-x-2 border rounded-xl p-3 cursor-pointer",
+                        role === r ? "border-primary bg-primary/10" : "border-white/5 bg-white/5"
                       )}>
-                        <RadioGroupItem value={r} id={`r-${r}`} className="text-primary border-primary" />
-                        <Label htmlFor={`r-${r}`} className="cursor-pointer font-black text-[9px] uppercase tracking-widest text-white">{r}</Label>
+                        <RadioGroupItem value={r} id={`r-${r}`} />
+                        <Label htmlFor={`r-${r}`} className="font-black text-[8px] uppercase tracking-widest text-white">{r}</Label>
                       </div>
                     ))}
                   </RadioGroup>
                 </div>
 
-                <div className="space-y-5">
+                <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="name" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Legal Full Name</Label>
-                    <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold text-white uppercase" />
+                    <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Full Legal Name</Label>
+                    <Input value={name} onChange={(e) => setName(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold text-white uppercase" />
                   </div>
 
                   {role === 'STUDENT' && (
-                    <div className="space-y-6 animate-in zoom-in-95">
-                      <div className="space-y-3">
-                        <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Identity Gender</Label>
-                        <RadioGroup value={gender as string} onValueChange={(v) => setGender(v as Gender)} className="flex gap-6">
-                          {['Male', 'Female'].map((g) => (
-                            <div key={g} className="flex items-center space-x-3">
-                              <RadioGroupItem value={g} id={`g-${g}`} className="border-primary text-primary" />
-                              <Label htmlFor={`g-${g}`} className="font-bold text-white text-xs uppercase">{g === 'Male' ? 'Boy' : 'Girl'}</Label>
-                            </div>
-                          ))}
-                        </RadioGroup>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Grade</Label>
+                        <Input value={className} onChange={(e) => setClassName(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold" />
                       </div>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="class" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Grade Level</Label>
-                          <Input id="class" placeholder="Grade 10" value={className} onChange={(e) => setClassName(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold text-white" />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="roll" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Roll Identifier</Label>
-                          <Input id="roll" placeholder="R-2024-001" value={rollNumber} onChange={(e) => setRollNumber(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold text-primary font-mono uppercase" />
-                        </div>
+                      <div className="space-y-2">
+                        <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Roll ID</Label>
+                        <Input value={rollNumber} onChange={(e) => setRollNumber(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold font-mono text-primary uppercase" />
                       </div>
                     </div>
                   )}
 
                   {role === 'PARENT' && (
-                    <div className="space-y-6 animate-in zoom-in-95">
-                      <div className="space-y-2">
-                        <Label htmlFor="phone" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Contact Registry</Label>
-                        <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold text-white" />
-                      </div>
-                      <div className="space-y-3 p-5 rounded-2xl bg-primary/5 border border-primary/20">
-                        <Label className="text-[10px] font-black uppercase tracking-widest text-primary flex items-center gap-2">
-                          <SearchIcon size={14} /> Link Student Identity
-                        </Label>
-                        <div className="space-y-3">
-                          <Input placeholder="Search by Roll ID" value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} className="h-12 bg-black/40 border-white/5 rounded-xl text-xs font-bold font-mono text-white" />
-                          <Input placeholder="Search by Full Name" value={studentNameSearch} onChange={(e) => setStudentNameSearch(e.target.value)} className="h-12 bg-black/40 border-white/5 rounded-xl text-xs font-bold text-white uppercase" />
-                        </div>
-                      </div>
+                    <div className="space-y-2">
+                      <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Child Roll ID (Linkage)</Label>
+                      <Input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search Roll ID..." className="h-12 bg-white/5 border-white/10 rounded-xl font-bold" />
                     </div>
                   )}
 
                   {role === 'TEACHER' && (
-                    <div className="space-y-2 animate-in zoom-in-95">
-                      <Label htmlFor="subject" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Department / Subject</Label>
-                      <Input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Arabic / Islamic Studies" required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold text-white uppercase" />
+                    <div className="space-y-2">
+                      <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Department / Subject</Label>
+                      <Input value={subject} onChange={(e) => setSubject(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold uppercase" />
                     </div>
                   )}
                 </div>
               </div>
             )}
           </CardContent>
-          <CardFooter className="flex flex-col gap-6 pt-8 pb-10 px-8">
-            <Button className="w-full font-black h-14 text-[11px] uppercase tracking-[0.25em] shadow-xl rounded-2xl transition-all hover:scale-[1.01] bg-primary text-white border-none group" type="submit" disabled={loading}>
-              {loading ? <Loader2 className="animate-spin mr-2" size={18} /> : mode === 'login' ? "Authorize Identity" : "Establish Profile"}
-              {!loading && <ArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" size={16} />}
+          <CardFooter className="flex flex-col gap-6 p-10 pt-4">
+            <Button className="w-full font-black h-16 text-[11px] uppercase tracking-[0.3em] rounded-2xl bg-primary text-white shadow-xl shadow-primary/20" type="submit" disabled={loading}>
+              {loading ? <Loader2 className="animate-spin" /> : (mode === 'login' ? "Authorize Access" : "Create Registry")}
             </Button>
-            <Button variant="ghost" className="w-full text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground hover:text-white hover:bg-white/5 rounded-xl" type="button" onClick={() => {
-              setMode(mode === 'login' ? 'signup' : 'login');
-              setError(null);
-            }}>
-              {mode === 'login' ? "Join Institutional Registry" : "Return to Authentication"}
+            <Button variant="ghost" className="w-full text-[10px] font-black uppercase tracking-widest text-muted-foreground hover:text-white" type="button" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
+              {mode === 'login' ? "Register New Identity" : "Return to Authentication"}
             </Button>
           </CardFooter>
         </form>
       </Card>
       
       <div className="mt-12 text-center space-y-4">
-        <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic"> 
-          DARESGHA HAQOOQ UD DEEN • ZAKIR HUSSAIN SHAH 
-        </p>
-        <div className="flex items-center justify-center gap-3 text-[9px] font-black uppercase tracking-widest text-primary/60">
-          <Code2 size={12} />
-          <span>Developed by Dar Suhail Ashraf</span>
+        <div className="flex flex-col items-center gap-2">
+           <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic">ZAKIR HUSSAIN SHAH • DAR SUHAIL ASHRAF</p>
+           <div className="flex items-center gap-3 text-primary/40">
+             <Code2 size={16} />
+             <span className="text-[9px] font-black uppercase tracking-widest">Haqooq Ud Deen Suite v2.0</span>
+           </div>
         </div>
       </div>
     </div>
