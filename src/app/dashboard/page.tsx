@@ -11,7 +11,7 @@ import {
   Users, Calendar, GraduationCap, Loader2, Heart, 
   ShieldAlert, ClipboardCheck,
   Megaphone, Clock, Send, Plus, RefreshCw,
-  Trash2, Code2, ShieldCheck, UserPlus
+  Trash2, Code2, ShieldCheck, UserPlus, AlertTriangle
 } from 'lucide-react';
 import Link from 'next/link';
 import { collection, query, limit, orderBy, doc, where, setDoc, deleteDoc, getDoc } from 'firebase/firestore';
@@ -39,6 +39,8 @@ export default function Dashboard() {
   const [activeChildId, setActiveChildId] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [deleteNoticeId, setDeleteNoticeId] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [showManualSync, setShowManualSync] = useState(false);
   
   const isRepairingRef = useRef(false);
   const repairAttemptedRef = useRef(false);
@@ -50,21 +52,25 @@ export default function Dashboard() {
 
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileDocRef);
 
-  const performRepair = useCallback(async () => {
-    if (!user || !db || isRepairingRef.current || repairAttemptedRef.current) return;
+  const performRepair = useCallback(async (isManual = false) => {
+    if (!user || !db || (isRepairingRef.current && !isManual)) return;
     
     isRepairingRef.current = true;
-    repairAttemptedRef.current = true;
+    setIsSyncing(true);
     
     try {
       const userRef = doc(db, 'users', user.uid);
       const snap = await getDoc(userRef);
       
-      // Critical: Never overwrite an existing document
+      // If profile already exists, just refresh the state
       if (snap.exists()) {
+        setRetryCount(prev => prev + 1);
+        setIsSyncing(false);
+        isRepairingRef.current = false;
         return;
       }
 
+      // Restore based on institutional defaults
       const PRIMARY_ADMIN_EMAIL = 'darsuhail2055@gmail.com';
       const isPrimaryAdmin = user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
       
@@ -77,22 +83,50 @@ export default function Dashboard() {
         studentIds: [],
       };
 
-      setDoc(userRef, repairedProfile, { merge: true });
+      await setDoc(userRef, repairedProfile, { merge: true });
+      
+      // If student, create student record too
+      if (repairedProfile.role === 'STUDENT') {
+        await setDoc(doc(db, 'students', user.uid), {
+          id: user.uid,
+          name: repairedProfile.name,
+          email: repairedProfile.email,
+          className: 'Pending Allocation',
+          rollNumber: `NEW-${user.uid.substring(0, 5).toUpperCase()}`,
+          gender: 'Male',
+          section: 'A',
+        }, { merge: true });
+      }
+
       setRetryCount(prev => prev + 1);
-      toast({ title: "Session Synchronized", description: "Identity verified and access restored." });
+      toast({ title: "Identity Re-Synchronized", description: "Access restored to institutional command center." });
     } catch (error) {
-      console.error('Institutional sync failed:', error);
+      console.error('Session repair failed:', error);
+      toast({ variant: "destructive", title: "Sync Failure", description: "Manual identity verification may be required." });
     } finally {
+      setIsSyncing(false);
       isRepairingRef.current = false;
+      repairAttemptedRef.current = true;
     }
   }, [user, db, toast]);
 
+  // Handle auto-recovery if profile is missing after initial load
   useEffect(() => {
-    // Only repair if we are certain the profile is missing after a successful load check
     if (!profileLoading && !profileData && user && db && !repairAttemptedRef.current) {
-      performRepair();
+      const timeout = setTimeout(() => {
+        performRepair();
+      }, 1500); // Small grace period
+      return () => clearTimeout(timeout);
     }
   }, [profileLoading, profileData, user, db, performRepair]);
+
+  // Show manual sync if stuck too long
+  useEffect(() => {
+    if (user && !profileData && !profileLoading) {
+      const timeout = setTimeout(() => setShowManualSync(true), 5000);
+      return () => clearTimeout(timeout);
+    }
+  }, [user, profileData, profileLoading]);
 
   const role = profileData?.role;
   const isAdmin = role === 'PRIMARY_ADMIN' || role === 'SUB_ADMIN';
@@ -101,7 +135,6 @@ export default function Dashboard() {
   const isParent = role === 'PARENT';
   const isStudent = role === 'STUDENT';
 
-  // Memoized stats queries
   const allUsersQuery = useMemoFirebase(() => {
     if (!db || !isStaff || !profileData) return null;
     return collection(db, 'users');
@@ -178,13 +211,15 @@ export default function Dashboard() {
       .finally(() => setDeleteNoticeId(null));
   };
 
-  if (userLoading || profileLoading) {
+  if (userLoading || profileLoading || isSyncing) {
     return (
       <div className="flex flex-col items-center justify-center h-screen space-y-6 bg-black">
         <Loader2 className="animate-spin text-primary" size={64} />
         <div className="text-center space-y-2">
           <p className="text-xs font-black animate-pulse text-white tracking-[0.5em] uppercase italic">DARESGHA HAQOOQ UD DEEN</p>
-          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.3em]">ZAKIR HUSSAIN SHAH</p>
+          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.3em]">
+            {isSyncing ? 'Synchronizing Identity Registry...' : 'Awaiting Institutional Session...'}
+          </p>
         </div>
       </div>
     );
@@ -192,16 +227,28 @@ export default function Dashboard() {
 
   if (!profileData) {
     return (
-      <DashboardLayout user={{ id: user?.uid || '', name: 'Guest Member', role: 'STUDENT', email: user?.email || '' }}>
-        <div className="text-center py-20 space-y-4">
-          <ShieldAlert className="mx-auto text-primary" size={64} />
-          <h2 className="text-2xl font-black uppercase italic tracking-tighter">Identity Verification</h2>
-          <p className="text-sm text-muted-foreground uppercase font-bold text-[10px] tracking-widest">Awaiting session synchronization...</p>
-          <Button onClick={() => setRetryCount(p => p + 1)} className="gap-2 bg-primary hover:bg-primary/90 text-white rounded-xl uppercase font-black tracking-widest text-[10px] h-12 px-8">
-            <RefreshCw size={18} /> Re-Sync Session
-          </Button>
+      <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center space-y-6">
+        <ShieldAlert className="text-primary animate-pulse" size={80} />
+        <div className="space-y-2">
+          <h2 className="text-3xl font-black uppercase italic tracking-tighter text-white">Identity Desynchronized</h2>
+          <p className="text-xs text-muted-foreground uppercase font-bold tracking-[0.2em]">Institutional Profile Handshake Failed</p>
         </div>
-      </DashboardLayout>
+        
+        {showManualSync ? (
+          <div className="max-w-md p-8 bg-zinc-950 border border-primary/20 rounded-[2.5rem] shadow-2xl space-y-6 animate-in fade-in zoom-in">
+            <AlertTriangle className="mx-auto text-primary" />
+            <p className="text-[10px] font-bold text-white uppercase tracking-widest leading-relaxed">
+              Your session is authenticated, but your institutional profile record is not responding. 
+              Click below to force a high-priority identity restoration.
+            </p>
+            <Button onClick={() => performRepair(true)} className="w-full gap-2 bg-primary hover:bg-primary/90 text-white rounded-2xl uppercase font-black tracking-widest text-[10px] h-14 px-8 shadow-xl shadow-primary/20">
+              <RefreshCw size={18} /> Restore Identity Registry
+            </Button>
+          </div>
+        ) : (
+          <p className="text-[10px] font-black uppercase tracking-widest text-primary/40 animate-pulse">Retrying Linkage...</p>
+        )}
+      </div>
     );
   }
 

@@ -134,8 +134,6 @@ export default function LoginPage() {
           const studentDoc = studentSnap.docs[0];
           linkedStudentIds.push(studentDoc.id);
           batch.update(doc(db, 'students', studentDoc.id), { parentId: firebaseUser.uid });
-        } else {
-          toast({ variant: "destructive", title: "Linking Failed", description: "Student identity not found in registry." });
         }
       }
 
@@ -161,8 +159,8 @@ export default function LoginPage() {
           id: firebaseUser.uid,
           name,
           email: email.toLowerCase(),
-          className,
-          rollNumber,
+          className: className || 'Unassigned',
+          rollNumber: rollNumber || `GEN-${Date.now().toString().slice(-4)}`,
           gender: gender || 'Male',
           section: 'A',
         };
