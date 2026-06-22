@@ -7,17 +7,18 @@ import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, Plus, MoreVertical, Edit2, Trash2, Mail, Phone, User as UserIcon, Loader2, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { Search, Plus, MoreVertical, Edit2, Trash2, Mail, Phone, User as UserIcon, Loader2, AlertTriangle, ShieldCheck, AlertCircle } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { Parent, User } from '@/lib/types';
+import { collection, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { Parent, User, AuditLog } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 
 export default function ParentsPage() {
   const { user, loading: authLoading } = useUser();
@@ -41,7 +42,7 @@ export default function ParentsPage() {
   }, [db, user]);
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileDocRef);
 
-  const isAdmin = profileData?.role === 'PRIMARY_ADMIN' || profileData?.role === 'SUB_ADMIN';
+  const isAdmin = profileData?.role === 'PRIMARY_ADMIN';
   const isTeacher = profileData?.role === 'TEACHER';
   const isStaff = isAdmin || isTeacher;
 
@@ -56,6 +57,21 @@ export default function ParentsPage() {
     p.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
     p.email?.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const createAuditLog = async (action: string, targetId: string, targetEmail: string) => {
+    if (!db || !profileData) return;
+    const logId = `log_${Date.now()}`;
+    const logData: AuditLog = {
+      id: logId,
+      actorId: profileData.id,
+      actorName: profileData.name,
+      targetId: targetId,
+      targetEmail: targetEmail,
+      action,
+      timestamp: new Date().toISOString()
+    };
+    setDoc(doc(db, 'logs', logId), logData);
+  };
 
   const handleOpenDialog = (parent?: Parent) => {
     if (!isAdmin) return;
@@ -88,6 +104,7 @@ export default function ParentsPage() {
 
     setDoc(docRef, payload, { merge: true })
       .then(() => {
+        createAuditLog(editingParent ? "Parent Updated" : "Parent Registered", parentId, formData.email || 'N/A');
         toast({ title: editingParent ? "Parent Updated" : "Parent Registered", description: `${formData.name} is now in the system.` });
         setIsDialogOpen(false);
       })
@@ -101,21 +118,24 @@ export default function ParentsPage() {
       .finally(() => setSaving(false));
   };
 
-  const handleDelete = (id: string) => {
+  const handleDeleteParent = async (parent: Parent) => {
     if (!db || !isAdmin) return;
-    if (!confirm("Remove this parent record? Links to students will be broken.")) return;
-    
-    const docRef = doc(db, 'parents', id);
-    deleteDoc(docRef)
-      .then(() => {
-        toast({ title: "Parent Record Removed" });
-      })
-      .catch(async (err) => {
-        errorEmitter.emit('permission-error', new FirestorePermissionError({
-          path: docRef.path,
-          operation: 'delete',
-        }));
-      });
+    setSaving(true);
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'parents', parent.id));
+      batch.delete(doc(db, 'users', parent.id));
+      await createAuditLog("Parent Purged", parent.id, parent.email || 'N/A');
+      await batch.commit();
+      toast({ title: "Guardian Record Erased" });
+    } catch (err: any) {
+      errorEmitter.emit('permission-error', new FirestorePermissionError({
+        path: `/parents/${parent.id}`,
+        operation: 'delete',
+      }));
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (authLoading || profileLoading) return <div className="flex items-center justify-center h-screen bg-black"><Loader2 className="animate-spin text-primary" /></div>;
@@ -200,7 +220,25 @@ export default function ParentsPage() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="bg-zinc-900 border-white/10 text-white">
                               <DropdownMenuItem className="gap-2 font-bold uppercase text-[10px]" onClick={() => handleOpenDialog(parent)}><Edit2 size={14} /> Update</DropdownMenuItem>
-                              <DropdownMenuItem className="gap-2 text-primary font-bold uppercase text-[10px]" onClick={() => handleDelete(parent.id)}><Trash2 size={14} /> Purge</DropdownMenuItem>
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-2 text-primary font-bold uppercase text-[10px]"><Trash2 size={14} /> Purge Record</DropdownMenuItem>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter text-primary flex items-center gap-3">
+                                      <AlertCircle size={28} /> Guardian Purge
+                                    </AlertDialogTitle>
+                                    <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3 leading-relaxed">
+                                      Erase <strong>{parent.name}</strong> from the institutional network? This will sever all links to students and permanently delete the guardian's access.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter className="gap-3 mt-8">
+                                    <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => handleDeleteParent(parent)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Authorize Purge</AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         )}

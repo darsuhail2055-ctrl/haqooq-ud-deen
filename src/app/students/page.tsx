@@ -8,20 +8,21 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Search, Plus, MoreVertical, Edit2, Trash2, Loader2, BookOpen, Link as LinkIcon, Users } from 'lucide-react';
+import { Search, Plus, MoreVertical, Edit2, Trash2, Loader2, BookOpen, Link as LinkIcon, Users, AlertCircle } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { collection, doc, setDoc, deleteDoc, updateDoc, arrayUnion } from 'firebase/firestore';
-import { Student, User, Parent, Gender } from '@/lib/types';
+import { collection, doc, setDoc, deleteDoc, updateDoc, arrayUnion, writeBatch } from 'firebase/firestore';
+import { Student, User, Parent, Gender, AuditLog } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useRouter } from 'next/navigation';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 
 export default function StudentsPage() {
   const { user, loading: userLoading } = useUser();
@@ -47,7 +48,6 @@ export default function StudentsPage() {
     gender: 'Male',
   });
 
-  // Authentication Guard: Redirect unauthenticated users back to login
   useEffect(() => {
     if (!userLoading && !user) {
       router.push('/');
@@ -60,7 +60,7 @@ export default function StudentsPage() {
   }, [db, user]);
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileDocRef);
 
-  const isAdmin = profileData?.role === 'PRIMARY_ADMIN' || profileData?.role === 'SUB_ADMIN';
+  const isAdmin = profileData?.role === 'PRIMARY_ADMIN';
   const isStaff = isAdmin || profileData?.role === 'TEACHER';
 
   const studentsQuery = useMemoFirebase(() => {
@@ -75,6 +75,21 @@ export default function StudentsPage() {
 
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
   const { data: parents } = useCollection<Parent>(parentsQuery);
+
+  const createAuditLog = async (action: string, targetId: string, targetEmail: string) => {
+    if (!db || !profileData) return;
+    const logId = `log_${Date.now()}`;
+    const logData: AuditLog = {
+      id: logId,
+      actorId: profileData.id,
+      actorName: profileData.name,
+      targetId: targetId,
+      targetEmail: targetEmail,
+      action,
+      timestamp: new Date().toISOString()
+    };
+    setDoc(doc(db, 'logs', logId), logData);
+  };
 
   const handleOpenDialog = (student?: Student) => {
     if (!isAdmin) return;
@@ -113,6 +128,7 @@ export default function StudentsPage() {
 
     setDoc(docRef, payload, { merge: true })
       .then(() => {
+        createAuditLog(editingStudent ? "Student Updated" : "Student Created", studentId, formData.email || 'N/A');
         toast({ title: "Updated", description: "Student record synced." });
         setIsDialogOpen(false);
       })
@@ -124,6 +140,26 @@ export default function StudentsPage() {
         }));
       })
       .finally(() => setSaving(false));
+  };
+
+  const handleDeleteStudent = async (student: Student) => {
+    if (!db || !isAdmin) return;
+    setSaving(true);
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'students', student.id));
+      batch.delete(doc(db, 'users', student.id));
+      await createAuditLog("Student Purged", student.id, student.email || 'N/A');
+      await batch.commit();
+      toast({ title: "Record Erased", description: "Student purged from institutional registry." });
+    } catch (err: any) {
+      errorEmitter.emit('permission-error', new FirestorePermissionError({
+        path: `/students/${student.id}`,
+        operation: 'delete'
+      }));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleLinkParent = () => {
@@ -143,6 +179,7 @@ export default function StudentsPage() {
 
     Promise.all([updateStudent, updateParentRecord, updateUserProfile])
       .then(() => {
+        createAuditLog("Parent Linkage Established", linkingStudent.id, linkingStudent.email || 'N/A');
         toast({ title: "Link Successful", description: "Relationship established." });
         setIsLinkDialogOpen(false);
       })
@@ -164,7 +201,7 @@ export default function StudentsPage() {
 
   if (userLoading || profileLoading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-primary" /></div>;
 
-  if (!user) return null; // Component will redirect in useEffect
+  if (!user) return null;
 
   return (
     <DashboardLayout user={profileData as User || { role: 'STUDENT' }}>
@@ -245,6 +282,27 @@ export default function StudentsPage() {
                                 <DropdownMenuItem onClick={() => handleOpenLinkDialog(student)} className="gap-2 font-bold uppercase text-[10px]">
                                   <LinkIcon size={14} /> Link Parent
                                 </DropdownMenuItem>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-2 font-bold uppercase text-[10px] text-primary">
+                                      <Trash2 size={14} /> Purge Record
+                                    </DropdownMenuItem>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter text-primary flex items-center gap-3">
+                                        <AlertCircle size={28} /> Permanent Purge
+                                      </AlertDialogTitle>
+                                      <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3 leading-relaxed">
+                                        Erase <strong>{student.name}</strong> from the institutional registry? This action is irreversible and will purge all linked attendance and fee history.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter className="gap-3 mt-8">
+                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
+                                      <AlertDialogAction onClick={() => handleDeleteStudent(student)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Authorize Purge</AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
                               </DropdownMenuContent>
                             </DropdownMenu>
                           )}

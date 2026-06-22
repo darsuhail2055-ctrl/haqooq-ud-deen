@@ -12,9 +12,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { 
   Search, ShieldCheck, UserCog, Power, PowerOff, Trash2, 
   ShieldAlert, User as UserIcon, KeyRound, Clock, Shield,
-  Users, GraduationCap, Heart
+  Users, GraduationCap, Heart, Loader2, Eraser, AlertCircle
 } from 'lucide-react';
-import { collection, doc, updateDoc, writeBatch, query, orderBy, limit, setDoc } from 'firebase/firestore';
+import { collection, doc, updateDoc, writeBatch, query, orderBy, limit, setDoc, deleteDoc, getDocs } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { User, AuditLog, UserStatus } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
@@ -24,7 +24,6 @@ import { FirestorePermissionError } from '@/firebase/errors';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
-import { Loader2 } from 'lucide-react';
 
 export default function AdminsPage() {
   const { user: authUser, loading: authLoading } = useUser();
@@ -34,6 +33,7 @@ export default function AdminsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [activeRoleTab, setActiveRoleTab] = useState<string>('ALL');
+  const [clearingLogs, setClearingLogs] = useState(false);
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !authUser) return null;
@@ -52,19 +52,19 @@ export default function AdminsPage() {
 
   const logsQuery = useMemoFirebase(() => {
     if (!db || !isPrimaryAdmin) return null;
-    return query(collection(db, 'logs'), orderBy('timestamp', 'desc'), limit(50));
+    return query(collection(db, 'logs'), orderBy('timestamp', 'desc'), limit(100));
   }, [db, isPrimaryAdmin]);
   const { data: logs } = useCollection<AuditLog>(logsQuery);
 
-  const createAuditLog = async (action: string, targetUser: User) => {
+  const createAuditLog = async (action: string, targetId: string, targetEmail: string) => {
     if (!db || !profile) return;
     const logId = `log_${Date.now()}`;
     const logData: AuditLog = {
       id: logId,
       actorId: profile.id,
       actorName: profile.name,
-      targetId: targetUser.id,
-      targetEmail: targetUser.email,
+      targetId: targetId,
+      targetEmail: targetEmail,
       action,
       timestamp: new Date().toISOString()
     };
@@ -81,7 +81,7 @@ export default function AdminsPage() {
     
     updateDoc(userRef, { status: nextStatus })
       .then(() => {
-        createAuditLog(`Status updated: ${currentStatus} -> ${nextStatus}`, user);
+        createAuditLog(`Status updated: ${currentStatus} -> ${nextStatus}`, user.id, user.email);
         toast({ title: "Status Synchronized", description: `Account ${nextStatus === 'Active' ? 'Activated' : 'Suspended'}.` });
       })
       .catch((err) => {
@@ -99,7 +99,7 @@ export default function AdminsPage() {
     setUpdatingId(targetUser.id);
     try {
       await sendPasswordResetEmail(auth, targetUser.email);
-      await createAuditLog("Security Recovery Dispatched", targetUser);
+      await createAuditLog("Security Recovery Dispatched", targetUser.id, targetUser.email);
       toast({ 
         title: "Security Dispatch Sent", 
         description: `Reset instructions dispatched to ${targetUser.email}.` 
@@ -127,7 +127,7 @@ export default function AdminsPage() {
       } else if (user.role === 'PARENT') {
         batch.delete(doc(db, 'parents', user.id));
       }
-      await createAuditLog("Identity Purged", user);
+      await createAuditLog("Identity Purged", user.id, user.email);
       await batch.commit();
       toast({ title: "Identity Erased", description: "Records purged from institutional registry." });
     } catch (err: any) {
@@ -137,6 +137,37 @@ export default function AdminsPage() {
       }));
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleDeleteLog = async (logId: string) => {
+    if (!db || !isPrimaryAdmin) return;
+    try {
+      await deleteDoc(doc(db, 'logs', logId));
+      toast({ title: "Event Erased", description: "Audit record removed from ledger." });
+    } catch (err: any) {
+      errorEmitter.emit('permission-error', new FirestorePermissionError({
+        path: `/logs/${logId}`,
+        operation: 'delete'
+      }));
+    }
+  };
+
+  const handleClearAllLogs = async () => {
+    if (!db || !isPrimaryAdmin) return;
+    setClearingLogs(true);
+    try {
+      const q = query(collection(db, 'logs'));
+      const snap = await getDocs(q);
+      const batch = writeBatch(db);
+      snap.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+      await createAuditLog("Registry Wipe", profile?.id || 'admin', profile?.email || 'admin');
+      toast({ title: "Ledger Cleared", description: "All security logs have been archived and erased." });
+    } catch (err: any) {
+      toast({ variant: "destructive", title: "Wipe Failed", description: "Could not clear registry logs." });
+    } finally {
+      setClearingLogs(false);
     }
   };
 
@@ -323,22 +354,59 @@ export default function AdminsPage() {
             <div className="space-y-8">
               <Card className="border-white/5 bg-zinc-950/60 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5 shadow-2xl">
                 <CardHeader className="p-8 border-b border-white/5">
-                  <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-3">
-                    <Clock className="text-primary" /> Audit Log
-                  </CardTitle>
-                  <CardDescription className="text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground opacity-60">Permanent Event Registry</CardDescription>
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-3">
+                        <Clock className="text-primary" /> Audit Log
+                      </CardTitle>
+                      <CardDescription className="text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground opacity-60">Permanent Event Registry</CardDescription>
+                    </div>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" size="icon" className="rounded-xl text-primary hover:bg-primary/10 h-10 w-10">
+                          <Eraser size={20} />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
+                        <AlertDialogHeader>
+                          <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter text-primary flex items-center gap-3">
+                            <AlertCircle size={28} /> Registry Wipe
+                          </AlertDialogTitle>
+                          <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3 leading-relaxed">
+                            Clear all security events from the institutional ledger? This action is permanent and only the Head Admin can authorize a registry archive.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter className="gap-3 mt-8">
+                          <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
+                          <AlertDialogAction onClick={handleClearAllLogs} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Authorize Wipe</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
                     {logs && logs.length > 0 ? (
                       <div className="divide-y divide-white/5">
                         {logs.map((log) => (
-                          <div key={log.id} className="p-6 hover:bg-white/5 transition-colors">
-                            <p className="text-[10px] font-black text-primary uppercase tracking-[0.15em] mb-1.5">{log.action}</p>
-                            <div className="flex flex-col gap-1">
-                              <p className="text-[9px] font-bold text-white uppercase opacity-90">Actor: <span className="text-muted-foreground italic">{log.actorName}</span></p>
-                              <p className="text-[9px] font-bold text-white uppercase opacity-90">Target: <span className="text-muted-foreground italic">{log.targetEmail}</span></p>
-                              <p className="text-[8px] font-black text-white/30 uppercase mt-2 tracking-widest">{format(new Date(log.timestamp), 'MMM d, HH:mm:ss')}</p>
+                          <div key={log.id} className="p-6 hover:bg-white/5 transition-colors group relative">
+                            <div className="flex justify-between items-start gap-4 pr-12">
+                              <div>
+                                <p className="text-[10px] font-black text-primary uppercase tracking-[0.15em] mb-1.5">{log.action}</p>
+                                <div className="flex flex-col gap-1">
+                                  <p className="text-[9px] font-bold text-white uppercase opacity-90">Actor: <span className="text-muted-foreground italic">{log.actorName}</span></p>
+                                  <p className="text-[9px] font-bold text-white uppercase opacity-90">Target: <span className="text-muted-foreground italic">{log.targetEmail}</span></p>
+                                  <p className="text-[8px] font-black text-white/30 uppercase mt-2 tracking-widest">{format(new Date(log.timestamp), 'MMM d, HH:mm:ss')}</p>
+                                </div>
+                              </div>
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                className="h-8 w-8 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-primary hover:bg-primary/10 absolute top-6 right-6"
+                                onClick={() => handleDeleteLog(log.id)}
+                              >
+                                <Trash2 size={14} />
+                              </Button>
                             </div>
                           </div>
                         ))}
