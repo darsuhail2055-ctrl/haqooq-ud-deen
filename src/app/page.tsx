@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, AlertCircle, Mail, Code2 } from 'lucide-react';
+import { Loader2, AlertCircle, Mail, Code2, ShieldCheck } from 'lucide-react';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { doc, getDoc, writeBatch, collection, query, where, getDocs } from 'firebase/firestore';
@@ -294,9 +294,10 @@ export default function LoginPage() {
       </Card>
       
       <div className="mt-12 text-center space-y-4">
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-3">
            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic">Developed by Dar Suhail Ashraf</p>
-           <div className="flex items-center gap-3 text-primary/40">
+           <p className="text-[10px] font-black text-primary uppercase tracking-[0.4em] italic">Managed by Zakir Hussain Shah</p>
+           <div className="flex items-center gap-3 text-primary/40 mt-2">
              <Code2 size={16} />
              <span className="text-[9px] font-black uppercase tracking-widest">Haqooq Ud Deen Suite v3.0</span>
            </div>

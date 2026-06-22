@@ -7,7 +7,7 @@ import { Suspense } from 'react';
 
 export const metadata: Metadata = {
   title: 'Haqooq Ud Deen | Institutional Suite',
-  description: 'A premium institutional management system for HAQOOQ UD DEEN. Developed by Dar Suhail Ashraf.',
+  description: 'A premium institutional management system for HAQOOQ UD DEEN. Developed by Dar Suhail Ashraf and Managed by Zakir Hussain Shah.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,

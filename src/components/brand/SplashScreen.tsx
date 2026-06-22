@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Logo } from './Logo';
 import { cn } from '@/lib/utils';
-import { Code2 } from 'lucide-react';
+import { Code2, ShieldCheck } from 'lucide-react';
 
 export function SplashScreen() {
   const [isVisible, setIsVisible] = useState(true);
@@ -38,9 +38,15 @@ export function SplashScreen() {
           <div className="h-px w-24 bg-primary/40 mx-auto my-3" />
         </div>
         
-        <div className="mt-8 flex flex-col items-center gap-2 text-primary/60">
-           <Code2 size={20} className="animate-pulse" />
-           <p className="text-[10px] font-black uppercase tracking-[0.4em]">Developed by Dar Suhail Ashraf</p>
+        <div className="mt-8 flex flex-col items-center gap-3 text-primary/60">
+           <div className="flex flex-col items-center gap-1">
+             <Code2 size={20} className="animate-pulse" />
+             <p className="text-[10px] font-black uppercase tracking-[0.4em]">Developed by Dar Suhail Ashraf</p>
+           </div>
+           <div className="flex flex-col items-center gap-1 mt-2">
+             <ShieldCheck size={18} className="text-primary/40" />
+             <p className="text-[10px] font-black uppercase tracking-[0.4em] text-primary/80">Managed by Zakir Hussain Shah</p>
+           </div>
         </div>
 
         <div className="mt-16 w-64 h-1.5 bg-white/5 rounded-full overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,1)]">
