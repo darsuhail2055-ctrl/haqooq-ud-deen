@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -10,15 +9,14 @@ import { Button } from '@/components/ui/button';
 import { 
   Users, Calendar, GraduationCap, Loader2, 
   ShieldAlert, ClipboardCheck,
-  Megaphone, Clock, Plus, RefreshCw,
-  Code2, ShieldCheck, LogOut, CreditCard,
+  Megaphone, Plus, RefreshCw,
+  Code2, CreditCard, LogOut, 
   TrendingUp, Wallet
 } from 'lucide-react';
 import Link from 'next/link';
 import { collection, query, limit, orderBy, doc, where, setDoc, getDoc, updateDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { User, Notice, Student, AttendanceRecord, FeePayment } from '@/lib/types';
-import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
@@ -147,7 +145,7 @@ export default function Dashboard() {
 
   const activeId = isStudent ? user?.uid : activeChildId;
 
-  // Fee Stats
+  // Actual Payment Stats only
   const paymentsQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     if (isStaff) return collection(db, 'payments');
@@ -158,22 +156,24 @@ export default function Dashboard() {
   const { data: payments } = useCollection<FeePayment>(paymentsQuery);
 
   const feeStats = useMemo(() => {
-    if (!payments) return { collected: 0, pending: 0, count: 0 };
+    if (!payments) return { collected: 0, pending: 0, paidCount: 0, partialCount: 0, unpaidCount: 0 };
     const collected = payments.reduce((acc, p) => acc + (p.amountPaid || 0), 0);
-    const pending = payments.reduce((acc, p) => acc + (p.status !== 'Paid' ? (p.amountExpected - p.amountPaid) : 0), 0);
-    return { collected, pending, count: payments.length };
-  }, [payments]);
+    
+    // Calculate actual pending balance for recorded entries
+    const pending = payments.reduce((acc, p) => acc + Math.max(0, 1000 - (p.amountPaid || 0)), 0);
+    
+    const paidCount = payments.filter(p => p.status === 'Paid').length;
+    const partialCount = payments.filter(p => p.status === 'Partial').length;
+    const unpaidCount = (students?.length || 0) - paidCount - partialCount;
+
+    return { collected, pending, paidCount, partialCount, unpaidCount };
+  }, [payments, students]);
 
   const attendanceQuery = useMemoFirebase(() => {
     if (!db || !activeId) return null;
     return query(collection(db, 'attendance'), where('studentId', '==', activeId));
   }, [db, activeId]);
   const { data: rawAttendance } = useCollection<AttendanceRecord>(attendanceQuery);
-
-  const attendance = useMemo(() => {
-    if (!rawAttendance) return [];
-    return [...rawAttendance].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-  }, [rawAttendance]);
 
   useEffect(() => {
     if (children?.length && !activeChildId) setActiveChildId(children[0].id);
@@ -217,23 +217,24 @@ export default function Dashboard() {
       <div className="space-y-10 pb-12">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-1">
-            <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter">Command Center</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">INSTITUTIONAL MONITORING SUITE</p>
+            <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Dashboard</h1>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">REAL-TIME REGISTRY MONITORING</p>
           </div>
           <div className="flex gap-3">
             {isStaff && (
               <Button asChild className="bg-primary hover:bg-primary/90 rounded-xl h-12 font-black uppercase text-[10px] tracking-widest shadow-lg shadow-primary/20">
-                <Link href="/fees"><Plus className="mr-2" /> Manage Fees</Link>
+                <Link href="/fees"><Plus className="mr-2" /> Record Payment</Link>
               </Button>
             )}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <StatCard title="Total Collected" value={`₹${feeStats.collected}`} label="Monthly Revenue" icon={<TrendingUp />} color="bg-primary" />
-          <StatCard title="Pending Dues" value={`₹${feeStats.pending}`} label="Accounts Receivable" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-          <StatCard title="Total Enrolled" value={isStaff ? (students?.length || 0).toString() : "Stable"} label="Live Feed" icon={<Users />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-          <StatCard title="Presence Logs" value={rawAttendance?.length.toString() || "0"} label="Activity Level" icon={<ClipboardCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+          <StatCard title="Total Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary" />
+          <StatCard title="Amount Pending" value={`₹${feeStats.pending}`} label="Institutional Dues" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+          <StatCard title="Paid Units" value={feeStats.paidCount.toString()} label="Full Compliance" icon={<Users />} color="bg-zinc-900 border border-white/5" iconColor="text-green-500" />
+          <StatCard title="Partial Units" value={feeStats.partialCount.toString()} label="Awaiting Settlement" icon={<CreditCard />} color="bg-zinc-900 border border-white/5" iconColor="text-amber-500" />
+          <StatCard title="Unpaid Units" value={feeStats.unpaidCount.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -242,7 +243,7 @@ export default function Dashboard() {
               <CardHeader className="p-8 border-b border-white/5 flex flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                    <CreditCard className="text-primary" /> Recent Fee Payments
+                    <CreditCard className="text-primary" /> Actual Payment Registry
                   </CardTitle>
                 </div>
                 {isParent && children && children.length > 1 && (
@@ -264,8 +265,8 @@ export default function Dashboard() {
                           <Wallet size={18} />
                         </div>
                         <div>
-                          <p className="font-black text-white uppercase italic text-sm">{p.month} - {p.studentName}</p>
-                          <p className="text-[9px] font-bold uppercase text-muted-foreground opacity-60">Status: {p.status} | Paid: ₹{p.amountPaid}</p>
+                          <p className="font-black text-white uppercase italic text-sm">{p.studentName}</p>
+                          <p className="text-[9px] font-bold uppercase text-muted-foreground opacity-60">Month: {p.month} | Actually Paid: ₹{p.amountPaid}</p>
                         </div>
                       </div>
                       <Badge className={cn(
@@ -276,7 +277,7 @@ export default function Dashboard() {
                   )) : (
                     <div className="py-20 text-center opacity-20">
                       <CreditCard size={48} className="mx-auto mb-4" />
-                      <p className="font-black uppercase text-xs tracking-widest">No Fee Records</p>
+                      <p className="font-black uppercase text-xs tracking-widest">No Verified Payments</p>
                     </div>
                   )}
                 </div>
@@ -288,12 +289,12 @@ export default function Dashboard() {
             <Card className="border-none bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden group">
                <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
                <CreditCard size={48} className="mb-6 opacity-40" />
-               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Financial Registry</h3>
+               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Financial Ledger</h3>
                <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed mb-6">
-                 Secure access to institutional dues and payment records.
+                 Authorized access to institutional collection data.
                </p>
                <Button asChild variant="secondary" className="w-full bg-white text-black font-black uppercase text-[10px] h-14 rounded-2xl shadow-xl">
-                 <Link href="/fees">Open Registry</Link>
+                 <Link href="/fees">Audit Registry</Link>
                </Button>
             </Card>
 
@@ -310,7 +311,7 @@ export default function Dashboard() {
                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">{n.date}</p>
                   </div>
                 )) : (
-                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20 text-center">Broadcast Feed Empty</p>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20 text-center">No Active Broadcasts</p>
                 )}
               </CardContent>
             </Card>
@@ -321,7 +322,7 @@ export default function Dashboard() {
            <h3 className="text-lg font-black text-white uppercase italic tracking-tighter">DARESGHA HAQOOQ UD DEEN</h3>
            <div className="flex items-center justify-center gap-3 text-[10px] font-black uppercase tracking-widest text-primary/40">
              <Code2 size={16} />
-             <span>Suite v3.0 | Developer: Dar Suhail Ashraf</span>
+             <span>Suite v3.0 | Auditor: Dar Suhail Ashraf</span>
            </div>
         </footer>
       </div>

@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -10,14 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { 
-  CreditCard, Wallet, Plus, Loader2, Search, Filter, 
-  CheckCircle2, AlertCircle, FileText, IndianRupee, 
-  Calendar as CalendarIcon, Save
+  CreditCard, Wallet, Loader2, Search, 
+  CheckCircle2, AlertCircle, IndianRupee, 
+  Save, History, Calendar as CalendarIcon
 } from 'lucide-react';
-import { collection, doc, setDoc, query, where, orderBy, getDocs } from 'firebase/firestore';
-import { FeeStructure, FeePayment, User, Student } from '@/lib/types';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { collection, doc, setDoc, query, where, orderBy } from 'firebase/firestore';
+import { FeePayment, User, Student } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -31,11 +28,9 @@ export default function FeesPage() {
   
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), 'yyyy-MM'));
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
 
-  // Fee state for bulk sync
+  // Fee state for local management before sync
   const [localPayments, setLocalPayments] = useState<Record<string, Partial<FeePayment>>>({});
 
   const profileRef = useMemoFirebase(() => {
@@ -112,7 +107,7 @@ export default function FeesPage() {
         studentName: s.name,
         className: s.className,
         month: selectedMonth,
-        amountExpected: payment.amountExpected || 1000, // Default if not found
+        amountExpected: 1000, // Fixed base fee per student
         amountPaid: payment.amountPaid || 0,
         status: payment.status || 'Unpaid',
         datePaid: payment.datePaid || format(new Date(), 'yyyy-MM-dd'),
@@ -128,7 +123,7 @@ export default function FeesPage() {
 
     try {
       await Promise.all(promises);
-      toast({ title: "Registry Synchronized", description: "Monthly financial records updated." });
+      toast({ title: "Financial Registry Synced", description: "Actual payments recorded successfully." });
     } finally {
       setBulkSaving(false);
     }
@@ -155,13 +150,16 @@ export default function FeesPage() {
     </div>
   );
 
+  const totalCollected = currentPayments?.reduce((acc, p) => acc + (p.amountPaid || 0), 0) || 0;
+  const totalPending = (students?.length || 0) * 1000 - totalCollected;
+
   return (
     <DashboardLayout user={profile}>
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
-            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Financial Registry</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Monthly Institutional Dues & Revenue</p>
+            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Actual Financial Registry</h1>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Live Institutional Payment Tracking</p>
           </div>
           
           <div className="flex gap-4">
@@ -174,7 +172,7 @@ export default function FeesPage() {
             {isHeadAdmin && (
               <Button onClick={handleBulkSync} disabled={bulkSaving} className="bg-primary hover:bg-primary/90 h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-8 shadow-xl shadow-primary/20">
                 {bulkSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" size={16} />}
-                Sync Month
+                Sync Payments
               </Button>
             )}
           </div>
@@ -182,18 +180,19 @@ export default function FeesPage() {
 
         {isStaff ? (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <StatItem title="Expected Collection" value={`₹${students?.length ? students.length * 1000 : 0}`} icon={<Wallet />} color="text-primary" />
-              <StatItem title="Actual Collection" value={`₹${currentPayments?.reduce((acc, p) => acc + p.amountPaid, 0) || 0}`} icon={<CheckCircle2 />} color="text-green-500" />
-              <StatItem title="Outstanding Balance" value={`₹${(students?.length ? students.length * 1000 : 0) - (currentPayments?.reduce((acc, p) => acc + p.amountPaid, 0) || 0)}`} icon={<AlertCircle />} color="text-amber-500" />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <StatItem title="Amount Collected" value={`₹${totalCollected}`} icon={<CheckCircle2 />} color="text-green-500" />
+              <StatItem title="Amount Pending" value={`₹${totalPending > 0 ? totalPending : 0}`} icon={<AlertCircle />} color="text-primary" />
+              <StatItem title="Paid Students" value={(currentPayments?.filter(p => p.status === 'Paid').length || 0).toString()} icon={<CheckCircle2 />} color="text-green-500" />
+              <StatItem title="Unpaid Students" value={((students?.length || 0) - (currentPayments?.filter(p => p.status === 'Paid').length || 0)).toString()} icon={<AlertCircle />} color="text-primary" />
             </div>
 
             <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
-              <div className="p-8 border-b border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="p-8 border-b border-white/5">
                 <div className="relative max-w-sm w-full">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                   <Input 
-                    placeholder="Search student identity..." 
+                    placeholder="Search student records..." 
                     className="pl-12 h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -208,11 +207,12 @@ export default function FeesPage() {
                     <Table>
                       <TableHeader className="bg-white/5">
                         <TableRow className="border-white/5">
-                          <TableHead className="px-8 font-black uppercase text-[10px] tracking-widest text-muted-foreground">Identity</TableHead>
-                          <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Expected</TableHead>
+                          <TableHead className="px-8 font-black uppercase text-[10px] tracking-widest text-muted-foreground">Student Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Amount Paid</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Remaining Balance</TableHead>
                           <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Status</TableHead>
-                          {isHeadAdmin && <TableHead className="px-8 text-right font-black uppercase text-[10px] tracking-widest text-muted-foreground">Actions</TableHead>}
+                          <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Last Payment</TableHead>
+                          {isHeadAdmin && <TableHead className="px-8 text-right font-black uppercase text-[10px] tracking-widest text-muted-foreground">Action</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -220,7 +220,7 @@ export default function FeesPage() {
                           const payment = localPayments[s.id] || {};
                           const status = payment.status || 'Unpaid';
                           const paid = payment.amountPaid || 0;
-                          const expected = payment.amountExpected || 1000;
+                          const balance = Math.max(0, 1000 - paid);
 
                           return (
                             <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors group">
@@ -228,7 +228,6 @@ export default function FeesPage() {
                                 <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
                                 <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{s.className} • {s.rollNumber}</p>
                               </TableCell>
-                              <TableCell className="font-black text-white italic text-xs">₹{expected}</TableCell>
                               <TableCell>
                                 {isHeadAdmin ? (
                                   <Input 
@@ -241,11 +240,15 @@ export default function FeesPage() {
                                   <span className="font-black text-primary italic text-xs">₹{paid}</span>
                                 )}
                               </TableCell>
+                              <TableCell className="font-black text-white italic text-xs">₹{balance}</TableCell>
                               <TableCell>
                                 <Badge className={cn(
-                                  "font-black uppercase text-[8px] tracking-widest px-3 py-1 rounded-lg shadow-lg transition-all",
+                                  "font-black uppercase text-[8px] tracking-widest px-3 py-1 rounded-lg shadow-lg",
                                   status === 'Paid' ? "bg-green-600 shadow-green-600/20" : status === 'Unpaid' ? "bg-primary shadow-primary/20" : "bg-amber-600 shadow-amber-600/20"
                                 )}>{status}</Badge>
+                              </TableCell>
+                              <TableCell className="text-[10px] font-bold text-muted-foreground uppercase">
+                                {payment.datePaid || 'No History'}
                               </TableCell>
                               {isHeadAdmin && (
                                 <TableCell className="px-8 text-right">
@@ -281,7 +284,7 @@ export default function FeesPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-6">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tighter mb-4 flex items-center gap-3">
-                <CreditCard className="text-primary" /> Personal Payment Ledger
+                <History className="text-primary" /> Your Payment History
               </h2>
               {familyPayments?.map((p, i) => (
                 <Card key={i} className="bg-white/5 border-white/5 rounded-3xl p-8 hover:bg-white/10 transition-all">
@@ -293,8 +296,12 @@ export default function FeesPage() {
                     </div>
                     <div className="text-right space-y-2 w-full sm:w-auto">
                       <div className="flex items-center justify-between sm:justify-end gap-4">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Settled:</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Amount Paid:</span>
                         <span className="text-2xl font-black italic text-white tracking-tighter">₹{p.amountPaid}</span>
+                      </div>
+                      <div className="flex items-center justify-between sm:justify-end gap-4">
+                        <span className="text-[9px] font-bold uppercase text-muted-foreground">Balance:</span>
+                        <span className="text-sm font-black text-primary">₹{Math.max(0, 1000 - p.amountPaid)}</span>
                       </div>
                       <Badge className={cn(
                         "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl shadow-lg",
@@ -307,7 +314,7 @@ export default function FeesPage() {
               {!familyPayments?.length && (
                 <div className="py-24 text-center opacity-20">
                   <CreditCard size={80} className="mx-auto mb-6" />
-                  <p className="font-black uppercase tracking-[0.2em]">No Records Found</p>
+                  <p className="font-black uppercase tracking-[0.2em]">No Payment Records Found</p>
                 </div>
               )}
             </div>
@@ -316,12 +323,12 @@ export default function FeesPage() {
               <Card className="bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden group">
                 <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
                 <IndianRupee size={48} className="mb-6 opacity-40" />
-                <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Pending Balance</h3>
+                <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Total Dues</h3>
                 <p className="text-4xl font-black italic tracking-tighter mb-4">
-                  ₹{familyPayments?.filter(p => p.status !== 'Paid').reduce((acc, p) => acc + (p.amountExpected - p.amountPaid), 0) || 0}
+                  ₹{familyPayments?.reduce((acc, p) => acc + Math.max(0, 1000 - p.amountPaid), 0) || 0}
                 </p>
                 <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed">
-                  Outstanding dues from previous months. Please synchronize with the Head Admin.
+                  Actual remaining balance across all institutional months.
                 </p>
               </Card>
             </div>
@@ -337,7 +344,7 @@ function StatItem({ title, value, icon, color }: { title: string, value: string,
     <Card className="bg-zinc-950 border-white/5 rounded-[2rem] p-8 shadow-2xl">
       <div className="flex items-center justify-between mb-4">
         <div className={cn("p-3 rounded-2xl bg-white/5", color)}>{icon}</div>
-        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground italic">Institutional Intel</p>
+        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground italic">Registry Data</p>
       </div>
       <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-60 mb-1">{title}</p>
       <p className="text-3xl font-black italic text-white tracking-tighter">{value}</p>
