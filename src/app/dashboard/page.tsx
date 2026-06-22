@@ -30,7 +30,6 @@ export default function Dashboard() {
   const { toast } = useToast();
   const [retryCount, setRetryCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [showManualSync, setShowManualSync] = useState(false);
   
   const isRepairingRef = useRef(false);
   const BASE_FEE = 100;
@@ -53,8 +52,6 @@ export default function Dashboard() {
   const role = profileData?.role;
   const isHeadAdmin = role === 'PRIMARY_ADMIN';
   const isTeacher = role === 'TEACHER';
-  const isParent = role === 'PARENT';
-  const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
   // 1. User Role Stats (Head Admin Only)
@@ -97,7 +94,7 @@ export default function Dashboard() {
     return { total, present, absent, percentage };
   }, [studentsList, todayAttendance]);
 
-  // 3. Fee Stats
+  // 3. Fee Stats - Hardened Calculation Logic
   const paymentsMonthQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
     return query(collection(db, 'payments'), where('month', '==', currentMonth));
@@ -105,14 +102,31 @@ export default function Dashboard() {
   const { data: monthlyPayments } = useCollection<FeePayment>(paymentsMonthQuery);
 
   const feeStats = useMemo(() => {
-    if (!monthlyPayments) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
-    const collected = monthlyPayments.reduce((acc, p) => acc + (p.amountPaid || 0), 0);
-    const paid = monthlyPayments.filter(p => p.status === 'Paid').length;
-    const partial = monthlyPayments.filter(p => p.status === 'Partial').length;
+    if (!studentsList) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
     
-    const totalStudents = studentsList?.length || 0;
-    const unpaid = Math.max(0, totalStudents - paid - partial);
-    const pending = (totalStudents * BASE_FEE) - collected;
+    // Create a map of existing payments for O(1) lookup
+    const paymentMap = new Map();
+    monthlyPayments?.forEach(p => paymentMap.set(p.studentId, p));
+
+    let collected = 0;
+    let pending = 0;
+    let paid = 0;
+    let partial = 0;
+    let unpaid = 0;
+
+    // Iterate through EVERY student to ensure accurate pending calculation
+    studentsList.forEach(student => {
+      const payment = paymentMap.get(student.id);
+      const amountPaid = payment?.amountPaid || 0;
+      const remaining = Math.max(0, BASE_FEE - amountPaid);
+      
+      collected += amountPaid;
+      pending += remaining;
+
+      if (remaining === 0) paid++;
+      else if (amountPaid === 0) unpaid++;
+      else partial++;
+    });
 
     return { collected, pending, paid, partial, unpaid };
   }, [monthlyPayments, studentsList]);
@@ -185,9 +199,14 @@ export default function Dashboard() {
         <ShieldAlert className="text-primary animate-pulse" size={80} />
         <div className="space-y-4 max-w-sm">
           <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Failure</h2>
-          <Button onClick={() => performRepair(true)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px]">
-            Force Identity Restoration
-          </Button>
+          <div className="flex flex-col gap-3">
+            <Button onClick={() => performRepair(true)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px]">
+              Force Identity Restoration
+            </Button>
+            <Button variant="ghost" className="text-muted-foreground font-black uppercase tracking-widest text-[10px]" onClick={() => signOut(auth!)}>
+              <LogOut className="mr-2" size={14} /> Exit Registry
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -239,14 +258,14 @@ export default function Dashboard() {
           </section>
         )}
 
-        {/* 3. Financial Intelligence */}
+        {/* 3. Financial Intelligence - Using Real Collected vs Real Pending */}
         <section className="space-y-6">
           <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
             <CreditCard className="text-primary" /> Financial Registry
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-            <StatCard title="Collected" value={`₹${feeStats.collected}`} label="Revenue" icon={<TrendingUp />} color="bg-primary shadow-lg shadow-primary/20" />
-            <StatCard title="Actual Pending" value={`₹${Math.max(0, feeStats.pending)}`} label="Receivables" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+            <StatCard title="Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary shadow-lg shadow-primary/20" />
+            <StatCard title="Actual Pending" value={`₹${feeStats.pending}`} label="Receivables" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
             <StatCard title="Paid Units" value={feeStats.paid.toString()} label="Compliance" icon={<ShieldCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-green-500" />
             <StatCard title="Partial Units" value={feeStats.partial.toString()} label="Settlements" icon={<RefreshCw />} color="bg-zinc-900 border border-white/5" iconColor="text-amber-500" />
             <StatCard title="Unpaid Units" value={feeStats.unpaid.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { 
   CreditCard, Loader2, Search, 
   CheckCircle2, AlertCircle, IndianRupee, 
-  Save, History
+  Save, History, Wallet, TrendingUp
 } from 'lucide-react';
 import { collection, doc, setDoc, query, where, orderBy } from 'firebase/firestore';
 import { FeePayment, User, Student } from '@/lib/types';
@@ -39,10 +39,11 @@ export default function FeesPage() {
   }, [db, user]);
   const { data: profile } = useDoc<User>(profileRef);
 
-  const isHeadAdmin = profile?.role === 'PRIMARY_ADMIN';
-  const isTeacher = profile?.role === 'TEACHER';
-  const isParent = profile?.role === 'PARENT';
-  const isStudent = profile?.role === 'STUDENT';
+  const role = profile?.role;
+  const isHeadAdmin = role === 'PRIMARY_ADMIN';
+  const isTeacher = role === 'TEACHER';
+  const isParent = role === 'PARENT';
+  const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
   const BASE_FEE = 100;
@@ -143,6 +144,35 @@ export default function FeesPage() {
     }
   };
 
+  // Hardened Stat Calculation Logic
+  const feeStats = useMemo(() => {
+    if (!students) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
+    
+    const paymentMap = new Map();
+    currentPayments?.forEach(p => paymentMap.set(p.studentId, p));
+
+    let collected = 0;
+    let pending = 0;
+    let paidCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
+
+    students.forEach(s => {
+      const payment = paymentMap.get(s.id);
+      const paid = payment?.amountPaid || 0;
+      const remaining = Math.max(0, BASE_FEE - paid);
+      
+      collected += paid;
+      pending += remaining;
+
+      if (remaining === 0) paidCount++;
+      else if (paid === 0) unpaidCount++;
+      else partialCount++;
+    });
+
+    return { collected, pending, paid: paidCount, partial: partialCount, unpaid: unpaidCount };
+  }, [students, currentPayments]);
+
   const filteredStudents = (students || []).filter(s => 
     s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     s.rollNumber.toLowerCase().includes(searchTerm.toLowerCase())
@@ -163,9 +193,6 @@ export default function FeesPage() {
       <Loader2 className="animate-spin text-primary" size={48} />
     </div>
   );
-
-  const totalCollected = currentPayments?.reduce((acc, p) => acc + (p.amountPaid || 0), 0) || 0;
-  const totalPending = (students?.length || 0) * BASE_FEE - totalCollected;
 
   return (
     <DashboardLayout user={profile}>
@@ -195,10 +222,10 @@ export default function FeesPage() {
         {isStaff ? (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <StatItem title="Collected" value={`₹${totalCollected}`} icon={<CheckCircle2 />} color="text-green-500" />
-              <StatItem title="Pending" value={`₹${Math.max(0, totalPending)}`} icon={<AlertCircle />} color="text-primary" />
-              <StatItem title="Paid Students" value={(currentPayments?.filter(p => p.status === 'Paid').length || 0).toString()} icon={<CheckCircle2 />} color="text-green-500" />
-              <StatItem title="Compliance Rate" value={students?.length ? `${Math.round(((currentPayments?.filter(p => p.status === 'Paid').length || 0) / students.length) * 100)}%` : '0%'} icon={<CreditCard />} color="text-amber-500" />
+              <StatItem title="Collected" value={`₹${feeStats.collected}`} icon={<TrendingUp />} color="text-green-500" />
+              <StatItem title="Pending" value={`₹${feeStats.pending}`} icon={<Wallet />} color="text-primary" />
+              <StatItem title="Paid Students" value={feeStats.paid.toString()} icon={<CheckCircle2 />} color="text-green-500" />
+              <StatItem title="Compliance Rate" value={students?.length ? `${Math.round((feeStats.paid / students.length) * 100)}%` : '0%'} icon={<CreditCard />} color="text-amber-500" />
             </div>
 
             <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
