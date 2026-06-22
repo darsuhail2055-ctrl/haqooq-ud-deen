@@ -38,10 +38,6 @@ export default function StudentsPage() {
   const [activeTab, setActiveTab] = useState('all');
   const [timedOut, setTimedOut] = useState(false);
 
-  useEffect(() => {
-    if (!userLoading && !user) router.push('/');
-  }, [user, userLoading, router]);
-
   const profileDocRef = useMemoFirebase(() => {
     if (!db || !user) return null;
     return doc(db, 'users', user.uid);
@@ -51,13 +47,6 @@ export default function StudentsPage() {
   const isAdmin = profileData?.role === 'PRIMARY_ADMIN';
   const isTeacher = profileData?.role === 'TEACHER';
   const isStaff = isAdmin || isTeacher;
-
-  // Security Redirect: Students/Parents cannot access registry
-  useEffect(() => {
-    if (!profileLoading && profileData && !isStaff) {
-      router.replace('/dashboard');
-    }
-  }, [profileData, profileLoading, isStaff, router]);
 
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
@@ -71,6 +60,27 @@ export default function StudentsPage() {
 
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
   const { data: parents } = useCollection<Parent>(parentsQuery);
+
+  const [formData, setFormData] = useState<Partial<Student>>({
+    name: '',
+    email: '',
+    rollNumber: '',
+    className: '',
+    section: '',
+    avatar: '',
+    gender: 'Male',
+  });
+
+  useEffect(() => {
+    if (!userLoading && !user) router.push('/');
+  }, [user, userLoading, router]);
+
+  // Security Redirect: Students/Parents cannot access registry
+  useEffect(() => {
+    if (!profileLoading && profileData && !isStaff) {
+      router.replace('/dashboard');
+    }
+  }, [profileData, profileLoading, isStaff, router]);
 
   const createAuditLog = (action: string, targetId: string, targetEmail: string) => {
     if (!db || !profileData) return;
@@ -86,16 +96,6 @@ export default function StudentsPage() {
     };
     setDoc(doc(db, 'logs', logId), logData);
   };
-
-  const [formData, setFormData] = useState<Partial<Student>>({
-    name: '',
-    email: '',
-    rollNumber: '',
-    className: '',
-    section: '',
-    avatar: '',
-    gender: 'Male',
-  });
 
   const handleSave = () => {
     if (!db || !isAdmin) return;

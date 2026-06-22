@@ -35,20 +35,6 @@ export default function FeesPage() {
   const [timedOut, setTimedOut] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  const BASE_FEE = 100;
-
-  useEffect(() => {
-    if (!userLoading && !user) router.push('/');
-  }, [user, userLoading, router]);
-
-  // Fail-safe watchdog
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (profileLoading && !profile) setTimedOut(true);
-    }, 10000);
-    return () => clearTimeout(timer);
-  }, [retryCount]);
-
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
@@ -70,6 +56,20 @@ export default function FeesPage() {
     return query(collection(db, 'payments'), where('month', '==', selectedMonth));
   }, [db, isStaff, selectedMonth]);
   const { data: currentPayments, loading: paymentsLoading } = useCollection<FeePayment>(paymentsQuery);
+
+  const BASE_FEE = 100;
+
+  useEffect(() => {
+    if (!userLoading && !user) router.push('/');
+  }, [user, userLoading, router]);
+
+  // Fail-safe watchdog
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (profileLoading && !profile) setTimedOut(true);
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [profileLoading, !!profile]);
 
   // Sync payments to local state only when currentPayments changes to prevent dependency loops
   useEffect(() => {

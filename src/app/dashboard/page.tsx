@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -35,6 +34,12 @@ export default function Dashboard() {
   const todayDate = format(new Date(), 'yyyy-MM-dd');
   const currentMonth = format(new Date(), 'yyyy-MM');
 
+  const profileRef = useMemoFirebase(() => {
+    if (!db || !user?.uid) return null;
+    return doc(db, 'users', user.uid);
+  }, [db, user?.uid, retryCount]);
+  const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
+
   // Hardened Watchdog: Trigger if still loading or if data is missing after 10s
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -49,12 +54,6 @@ export default function Dashboard() {
   useEffect(() => {
     if (!userLoading && !user) router.push('/');
   }, [user, userLoading, router]);
-
-  const profileRef = useMemoFirebase(() => {
-    if (!db || !user?.uid) return null;
-    return doc(db, 'users', user.uid);
-  }, [db, user?.uid, retryCount]);
-  const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
 
   const role = profileData?.role;
   const isHeadAdmin = role === 'PRIMARY_ADMIN';

@@ -37,18 +37,6 @@ export default function AdminsPage() {
   const [clearingLogs, setClearingLogs] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
 
-  useEffect(() => {
-    if (!authLoading && !authUser) router.push('/');
-  }, [authUser, authLoading, router]);
-
-  // Loading safety
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (usersLoading && !users) setTimedOut(true);
-    }, 10000);
-    return () => clearTimeout(timer);
-  }, []);
-
   const profileRef = useMemoFirebase(() => {
     if (!db || !authUser) return null;
     return doc(db, 'users', authUser.uid);
@@ -70,6 +58,18 @@ export default function AdminsPage() {
     return query(collection(db, 'logs'), orderBy('timestamp', 'desc'), limit(100));
   }, [db, isPrimaryAdmin]);
   const { data: logs } = useCollection<AuditLog>(logsQuery);
+
+  useEffect(() => {
+    if (!authLoading && !authUser) router.push('/');
+  }, [authUser, authLoading, router]);
+
+  // Loading safety
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (usersLoading && !users) setTimedOut(true);
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [usersLoading, !!users]);
 
   const createAuditLog = (action: string, targetId: string, targetEmail: string) => {
     if (!db || !profile) return;
