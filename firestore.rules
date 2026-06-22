@@ -10,7 +10,6 @@ service cloud.firestore {
     }
     
     function getUserData() {
-      // Use getAfter to ensure we can see data being created/updated in the same request
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
@@ -39,9 +38,9 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isSignedIn() && (isOwner(userId) || isStaff());
       allow list: if isSignedIn() && isStaff();
-      allow create: if isSignedIn(); // Allow signup to create its own profile
+      allow create: if isSignedIn(); 
       allow update: if (isSignedIn() && isOwner(userId)) || isAdmin();
-      allow delete: if isPrimaryAdmin() && userId != request.auth.uid; // Prevent primary admin from deleting themselves
+      allow delete: if isPrimaryAdmin() && userId != request.auth.uid;
     }
 
     match /students/{studentId} {
@@ -61,12 +60,11 @@ service cloud.firestore {
     }
 
     match /attendance/{recordId} {
-      // Allow read for staff, or the student themselves, or their parent
       allow read: if isSignedIn() && (
         isStaff() || 
         (resource != null && (isOwner(resource.data.studentId) || isParentOf(resource.data.studentId)))
       );
-      allow list: if isSignedIn(); // Queries must be filtered on the client to match data permissions
+      allow list: if isSignedIn();
       allow write: if isStaff();
     }
 
@@ -74,6 +72,12 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow list: if isSignedIn();
       allow write: if isStaff();
+    }
+
+    match /logs/{logId} {
+      allow read, list: if isPrimaryAdmin();
+      allow create: if isSignedIn(); // Allow any logged-in user to write to logs for audit purposes (e.g., login events)
+      allow update, delete: if false; // Logs are immutable
     }
 
     match /homework/{homeworkId} {
@@ -88,15 +92,6 @@ service cloud.firestore {
       );
       allow list: if isSignedIn();
       allow write: if isStaff();
-    }
-    
-    match /fees/{feeId} {
-      allow read: if isSignedIn() && (
-        isStaff() || 
-        (resource != null && (isOwner(resource.data.studentId) || isParentOf(resource.data.studentId)))
-      );
-      allow list: if isSignedIn();
-      allow write: if isAdmin();
     }
   }
 }

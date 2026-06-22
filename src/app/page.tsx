@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, AlertCircle, Search as SearchIcon, KeyRound, Mail, Code2, ArrowRight } from 'lucide-react';
+import { Loader2, AlertCircle, Mail, Code2 } from 'lucide-react';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { doc, getDoc, writeBatch, collection, query, where, getDocs } from 'firebase/firestore';
@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Role, Gender, User, Student } from '@/lib/types';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Logo } from '@/components/brand/Logo';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
@@ -66,7 +66,7 @@ export default function LoginPage() {
         const userDoc = await getDoc(doc(db, 'users', cred.user.uid));
         
         if (userDoc.exists() && userDoc.data().status === 'Inactive') {
-          setError("This account has been suspended by the administration.");
+          setError("Account suspended. Contact system administrator.");
           await auth.signOut();
           setLoading(false);
           return;
@@ -78,13 +78,12 @@ export default function LoginPage() {
         await finalizeSignup();
       }
     } catch (err: any) {
-      console.error("Auth Error:", err);
       if (err.code === 'auth/invalid-credential') {
-        setError("The email or security code is incorrect.");
+        setError("Invalid email or security code.");
       } else if (err.code === 'auth/email-already-in-use') {
         setError("This email is already registered.");
       } else {
-        setError(err.message || "An institutional verification error occurred.");
+        setError(err.message || "Institutional verification failed.");
       }
       setLoading(false);
     }
@@ -165,14 +164,14 @@ export default function LoginPage() {
       toast({ title: "Recovery Sent", description: "Check your inbox for the reset link." });
       setIsResetOpen(false);
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Error", description: "No account found with this email." });
+      toast({ variant: "destructive", title: "Error", description: "Identity email could not be reached." });
     } finally {
       setResetLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-6 sm:p-12 overflow-y-auto">
+    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-6 overflow-y-auto">
       <div className="mb-10 text-center animate-in fade-in slide-in-from-top-4 duration-1000">
         <Logo size={80} showText={false} className="mx-auto mb-6" />
         <h1 className="text-4xl font-black text-white tracking-tighter uppercase italic leading-none mb-2">
@@ -301,7 +300,7 @@ export default function LoginPage() {
            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic">ZAKIR HUSSAIN SHAH • DAR SUHAIL ASHRAF</p>
            <div className="flex items-center gap-3 text-primary/40">
              <Code2 size={16} />
-             <span className="text-[9px] font-black uppercase tracking-widest">Haqooq Ud Deen Suite v2.0</span>
+             <span className="text-[9px] font-black uppercase tracking-widest">Haqooq Ud Deen Suite v2.5</span>
            </div>
         </div>
       </div>

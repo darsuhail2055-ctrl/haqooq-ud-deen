@@ -9,13 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { 
-  Search, ShieldCheck, UserCog, UserMinus, UserPlus, 
-  Loader2, AlertTriangle, Power, PowerOff, Trash2, 
-  ShieldAlert, User as UserIcon, KeyRound, Mail, Clock, Shield
+  Search, ShieldCheck, UserCog, Power, PowerOff, Trash2, 
+  ShieldAlert, User as UserIcon, KeyRound, Clock, Shield
 } from 'lucide-react';
-import { collection, doc, updateDoc, deleteDoc, writeBatch, query, where, getDocs, setDoc, orderBy, limit } from 'firebase/firestore';
+import { collection, doc, updateDoc, writeBatch, query, orderBy, limit, setDoc } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { User, Role, UserStatus, AuditLog } from '@/lib/types';
+import { User, AuditLog, UserStatus } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -78,8 +77,8 @@ export default function AdminsPage() {
     
     updateDoc(userRef, { status: nextStatus })
       .then(() => {
-        createAuditLog(`Status changed from ${currentStatus} to ${nextStatus}`, user);
-        toast({ title: "Status Updated", description: `Account ${nextStatus === 'Active' ? 'reactivated' : 'deactivated'}.` });
+        createAuditLog(`Status updated: ${currentStatus} -> ${nextStatus}`, user);
+        toast({ title: "Status Synchronized", description: `Account ${nextStatus === 'Active' ? 'Activated' : 'Suspended'}.` });
       })
       .catch((err) => {
         errorEmitter.emit('permission-error', new FirestorePermissionError({
@@ -96,13 +95,13 @@ export default function AdminsPage() {
     setUpdatingId(targetUser.id);
     try {
       await sendPasswordResetEmail(auth, targetUser.email);
-      await createAuditLog("Administrative Security Reset Dispatched", targetUser);
+      await createAuditLog("Security Recovery Dispatched", targetUser);
       toast({ 
-        title: "Security Reset Authorized", 
-        description: `High-priority dispatch sent to ${targetUser.email}.` 
+        title: "Security Dispatch Sent", 
+        description: `Reset instructions dispatched to ${targetUser.email}.` 
       });
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Dispatch Failed", description: "Identity email could not be reached." });
+      toast({ variant: "destructive", title: "Dispatch Failed", description: "Identity unreachable." });
     } finally {
       setUpdatingId(null);
     }
@@ -111,7 +110,7 @@ export default function AdminsPage() {
   const handleDeleteUser = async (user: User) => {
     if (!db || !isPrimaryAdmin) return;
     if (user.id === authUser?.uid) {
-      toast({ variant: "destructive", title: "Operation Denied", description: "You cannot purge your own session." });
+      toast({ variant: "destructive", title: "Access Denied", description: "Self-purge prohibited." });
       return;
     }
 
@@ -124,9 +123,9 @@ export default function AdminsPage() {
       } else if (user.role === 'PARENT') {
         batch.delete(doc(db, 'parents', user.id));
       }
-      await createAuditLog("Permanent Record Purge", user);
+      await createAuditLog("Identity Purged", user);
       await batch.commit();
-      toast({ title: "User Removed", description: "Records purged from institutional registry." });
+      toast({ title: "Identity Erased", description: "Records purged from institutional registry." });
     } catch (err: any) {
       errorEmitter.emit('permission-error', new FirestorePermissionError({
         path: `/users/${user.id}`,
@@ -137,16 +136,16 @@ export default function AdminsPage() {
     }
   };
 
-  if (authLoading || profileLoading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-primary" /></div>;
+  if (authLoading || profileLoading) return <div className="flex items-center justify-center h-screen bg-black"><Loader2 className="animate-spin text-primary" size={48} /></div>;
 
   if (!isPrimaryAdmin) {
     return (
       <DashboardLayout user={profile as User || { role: 'STUDENT' }}>
-        <Alert variant="destructive" className="max-w-2xl mx-auto mt-10">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Access Restricted</AlertTitle>
-          <AlertDescription>
-            Only the Head Administrator can access the security audit logs and password controls.
+        <Alert variant="destructive" className="max-w-2xl mx-auto mt-10 border-primary bg-primary/10">
+          <ShieldAlert className="h-4 w-4" />
+          <AlertTitle className="font-black uppercase italic">High Clearance Required</AlertTitle>
+          <AlertDescription className="text-xs font-bold uppercase tracking-tight">
+            Only the Head Administrator can access the institutional security suite.
           </AlertDescription>
         </Alert>
       </DashboardLayout>
@@ -164,7 +163,7 @@ export default function AdminsPage() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h1 className="text-4xl font-black text-white tracking-tighter italic uppercase">Security Audit Center</h1>
-            <p className="text-muted-foreground font-black uppercase text-[10px] tracking-widest mt-2">Administrative Control & Event Intelligence</p>
+            <p className="text-muted-foreground font-black uppercase text-[10px] tracking-widest mt-2">Institutional Oversight & Identity Control</p>
           </div>
           <div className="relative max-w-sm w-full">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
@@ -193,7 +192,7 @@ export default function AdminsPage() {
                     {filteredUsers.map((u) => (
                       <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-8 gap-8 hover:bg-white/5 transition-all group">
                         <div className="flex items-center gap-6">
-                          <div className="w-16 h-16 rounded-3xl bg-primary/5 flex items-center justify-center text-primary border border-primary/10 relative overflow-hidden group-hover:scale-105 transition-transform">
+                          <div className="w-16 h-16 rounded-3xl bg-primary/5 flex items-center justify-center text-primary border border-primary/10 relative overflow-hidden group-hover:scale-105 transition-all">
                             {u.avatar ? (
                               <img src={u.avatar} className="w-full h-full object-cover" alt="" />
                             ) : (
@@ -208,7 +207,7 @@ export default function AdminsPage() {
                           <div>
                             <div className="flex items-center gap-3 mb-1.5">
                               <p className="font-black text-white uppercase italic text-lg leading-none">{u.name}</p>
-                              <Badge variant={u.role === 'PRIMARY_ADMIN' ? 'default' : u.role === 'SUB_ADMIN' ? 'secondary' : 'outline'} className="text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-xl">
+                              <Badge variant={u.role === 'PRIMARY_ADMIN' ? 'default' : 'outline'} className="text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-xl">
                                 {u.role?.replace('_', ' ')}
                               </Badge>
                             </div>
@@ -224,23 +223,23 @@ export default function AdminsPage() {
                                   <Button 
                                     size="sm" 
                                     variant="outline" 
-                                    className="h-11 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 text-white hover:bg-primary hover:text-white"
+                                    className="h-11 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 text-white hover:bg-primary"
                                     disabled={updatingId === u.id}
                                   >
                                     <KeyRound size={16} />
-                                    Security Dispatch
+                                    Security Recovery
                                   </Button>
                                 </AlertDialogTrigger>
                                 <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
                                   <AlertDialogHeader>
                                     <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Security Authorization</AlertDialogTitle>
                                     <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3">
-                                      Dispatch a high-priority password reset to <strong>{u.email}</strong>? This action will be logged in the permanent audit registry.
+                                      Dispatch a password recovery link to <strong>{u.email}</strong>? All institutional recovery actions are permanently logged.
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
                                   <AlertDialogFooter className="gap-3 mt-8">
                                     <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => handleTriggerReset(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8">Confirm Dispatch</AlertDialogAction>
+                                    <AlertDialogAction onClick={() => handleTriggerReset(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Authorize Dispatch</AlertDialogAction>
                                   </AlertDialogFooter>
                                 </AlertDialogContent>
                               </AlertDialog>
@@ -252,7 +251,7 @@ export default function AdminsPage() {
                                 disabled={updatingId === u.id}
                                 className={cn(
                                   "h-11 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 transition-all",
-                                  u.status === 'Inactive' ? "bg-primary text-white" : "bg-white/5 border-white/10 text-white hover:bg-white/10"
+                                  u.status === 'Inactive' ? "bg-primary text-white shadow-lg shadow-primary/20" : "bg-white/5 border-white/10 text-white hover:bg-white/10"
                                 )}
                               >
                                 {u.status === 'Inactive' ? <Power size={16} /> : <PowerOff size={16} />}
@@ -268,20 +267,20 @@ export default function AdminsPage() {
                                 </AlertDialogTrigger>
                                 <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
                                   <AlertDialogHeader>
-                                    <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Irreversible Purge</AlertDialogTitle>
+                                    <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter text-primary">Permanent Purge</AlertDialogTitle>
                                     <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3 leading-relaxed">
-                                      Permanently erase <strong>{u.name}</strong> from the institutional registry? All linked attendance and grade data will be inaccessible. This action is final.
+                                      Permanently erase <strong>{u.name}</strong> from the institutional registry? All academic and attendance history will be lost.
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
                                   <AlertDialogFooter className="gap-3 mt-8">
                                     <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => handleDeleteUser(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8">Confirm Purge</AlertDialogAction>
+                                    <AlertDialogAction onClick={() => handleDeleteUser(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Confirm Purge</AlertDialogAction>
                                   </AlertDialogFooter>
                                 </AlertDialogContent>
                               </AlertDialog>
                             </>
                           ) : (
-                            <Badge className="bg-green-600 px-6 py-2.5 font-black uppercase text-[10px] tracking-widest rounded-2xl shadow-lg shadow-green-600/20 italic">Primary Active Session</Badge>
+                            <Badge className="bg-green-600 px-6 py-2.5 font-black uppercase text-[10px] tracking-widest rounded-2xl shadow-lg shadow-green-600/20 italic">Active Session</Badge>
                           )}
                         </div>
                       </div>
@@ -296,9 +295,9 @@ export default function AdminsPage() {
             <Card className="border-white/5 bg-zinc-950/60 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5 shadow-2xl">
               <CardHeader className="p-8 border-b border-white/5">
                 <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-3">
-                  <Clock className="text-primary" /> Security Logs
+                  <Clock className="text-primary" /> Audit Log
                 </CardTitle>
-                <CardDescription className="text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground opacity-60">Permanent Event Intelligence</CardDescription>
+                <CardDescription className="text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground opacity-60">Permanent Event Registry</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
@@ -318,7 +317,7 @@ export default function AdminsPage() {
                   ) : (
                     <div className="py-24 text-center">
                       <Shield size={48} className="mx-auto text-white/5 mb-4" />
-                      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20">Registry Secure</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20">No Security Events</p>
                     </div>
                   )}
                 </div>
@@ -330,7 +329,7 @@ export default function AdminsPage() {
               <ShieldAlert size={48} className="mb-6 opacity-40" />
               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">High Authority</h3>
               <p className="text-[10px] font-bold uppercase tracking-[0.1em] opacity-80 leading-relaxed">
-                As the Primary Administrator, your actions are permanent and recorded. Exercise discretion when managing institutional identities.
+                Administrative actions are permanent and recorded in the institutional ledger. Exercise high discretion.
               </p>
             </Card>
           </div>

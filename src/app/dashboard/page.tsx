@@ -4,35 +4,23 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc, useAuth } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { 
-  Users, Calendar, GraduationCap, Loader2, Heart, 
+  Users, Calendar, GraduationCap, Loader2, 
   ShieldAlert, ClipboardCheck,
-  Megaphone, Clock, Send, Plus, RefreshCw,
-  Trash2, Code2, ShieldCheck, UserPlus, AlertTriangle, LogOut
+  Megaphone, Clock, Plus, RefreshCw,
+  Code2, ShieldCheck, LogOut
 } from 'lucide-react';
 import Link from 'next/link';
-import { collection, query, limit, orderBy, doc, where, setDoc, deleteDoc, getDoc } from 'firebase/firestore';
+import { collection, query, limit, orderBy, doc, where, setDoc, getDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { User, Notice, Student, AttendanceRecord, Parent } from '@/lib/types';
+import { User, Notice, Student, AttendanceRecord } from '@/lib/types';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 import { useRouter } from 'next/navigation';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
@@ -172,7 +160,7 @@ export default function Dashboard() {
         <Loader2 className="animate-spin text-primary" size={64} />
         <div className="text-center">
           <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">IDENTITY VERIFICATION</p>
-          <p className="text-[9px] text-muted-foreground uppercase font-bold tracking-widest mt-2">Awaiting Session Synchronization</p>
+          <p className="text-[9px] text-muted-foreground uppercase font-bold tracking-widest mt-2">Institutional Registry Sync...</p>
         </div>
       </div>
     );
@@ -183,15 +171,15 @@ export default function Dashboard() {
       <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center gap-8">
         <ShieldAlert className="text-primary animate-pulse" size={80} />
         <div className="space-y-4 max-w-sm">
-          <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Registry Desynchronized</h2>
-          <p className="text-[10px] text-muted-foreground uppercase font-bold leading-relaxed tracking-widest">Your authenticated session is active, but your institutional profile record is not responding.</p>
+          <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Failure</h2>
+          <p className="text-[10px] text-muted-foreground uppercase font-bold leading-relaxed tracking-widest">Unable to verify institutional credentials. Re-sync or end session.</p>
           <div className="flex flex-col gap-3 pt-6">
             <Button onClick={() => performRepair(true)} disabled={isSyncing} className="bg-primary text-white h-14 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl">
               {isSyncing ? <Loader2 className="animate-spin mr-2" /> : <RefreshCw className="mr-2" size={16} />}
-              Restore Identity Registry
+              Force Identity Restoration
             </Button>
             <Button variant="outline" onClick={() => signOut(auth!)} className="h-14 rounded-2xl border-white/10 text-white font-black uppercase tracking-widest text-[10px]">
-              <LogOut className="mr-2" size={16} /> End Session
+              <LogOut className="mr-2" size={16} /> Exit Registry
             </Button>
           </div>
         </div>
@@ -217,19 +205,19 @@ export default function Dashboard() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <StatCard title="Institutional Score" value={isStaff ? (students?.length || 0).toString() : "Stable"} label={isStaff ? "Total Enrolled" : "System Feed"} icon={<Users />} color="bg-primary" />
+          <StatCard title="Total Enrolled" value={isStaff ? (students?.length || 0).toString() : "Stable"} label="Live Feed" icon={<Users />} color="bg-primary" />
           <StatCard title="Presence Logs" value={rawAttendance?.length.toString() || "0"} label="Activity Level" icon={<ClipboardCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-          <StatCard title="Academic Feeds" value={notices?.length.toString() || "0"} label="Recent Updates" icon={<Megaphone />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-          <StatCard title="Registry Status" value="Active" label="Identity Secure" icon={<ShieldCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+          <StatCard title="Registry Status" value="Active" label="Secure" icon={<ShieldCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+          <StatCard title="Recent Notices" value={notices?.length.toString() || "0"} label="Updates" icon={<Megaphone />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
-            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
+            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
               <CardHeader className="p-8 border-b border-white/5 flex flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                    <ClipboardCheck className="text-primary" /> Recent Presence Logs
+                    <ClipboardCheck className="text-primary" /> Presence Logs
                   </CardTitle>
                 </div>
                 {isParent && children && children.length > 1 && (
@@ -245,25 +233,25 @@ export default function Dashboard() {
               <CardContent className="p-8">
                 <div className="space-y-4">
                   {attendance.length > 0 ? attendance.map((r, i) => (
-                    <div key={i} className="flex items-center justify-between p-5 rounded-2xl bg-white/5 border border-white/5">
+                    <div key={i} className="flex items-center justify-between p-5 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 transition-all">
                       <div className="flex items-center gap-5">
                         <div className="p-3 bg-black rounded-xl border border-white/10 text-primary">
                           <Calendar size={18} />
                         </div>
                         <div>
                           <p className="font-black text-white uppercase italic text-sm">{format(new Date(r.date), 'MMMM d, yyyy')}</p>
-                          <p className="text-[9px] font-bold uppercase text-muted-foreground opacity-60">Verified at {r.time}</p>
+                          <p className="text-[9px] font-bold uppercase text-muted-foreground opacity-60">Log Verified: {r.time}</p>
                         </div>
                       </div>
                       <Badge className={cn(
                         "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl",
-                        r.status === 'Present' ? "bg-green-600" : r.status === 'Absent' ? "bg-primary" : "bg-amber-600"
+                        r.status === 'Present' ? "bg-green-600 shadow-lg shadow-green-600/20" : r.status === 'Absent' ? "bg-primary shadow-lg shadow-primary/20" : "bg-amber-600 shadow-lg shadow-amber-600/20"
                       )}>{r.status}</Badge>
                     </div>
                   )) : (
                     <div className="py-20 text-center opacity-20">
                       <Clock size={48} className="mx-auto mb-4" />
-                      <p className="font-black uppercase text-xs tracking-widest">Registry Quiet</p>
+                      <p className="font-black uppercase text-xs tracking-widest">No Activity Records</p>
                     </div>
                   )}
                 </div>
@@ -275,16 +263,16 @@ export default function Dashboard() {
             <Card className="border-none bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden group">
                <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
                <GraduationCap size={48} className="mb-6 opacity-40" />
-               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Academic Vault</h3>
+               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Vault Access</h3>
                <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed mb-6">
-                 Access your verified institutional grade records and academic history.
+                 Secure access to academic transcripts and institutional records.
                </p>
-               <Button asChild variant="secondary" className="w-full bg-white text-black font-black uppercase text-[10px] h-14 rounded-2xl">
-                 <Link href="/academics">Open Vault</Link>
+               <Button asChild variant="secondary" className="w-full bg-white text-black font-black uppercase text-[10px] h-14 rounded-2xl shadow-xl">
+                 <Link href="/academics">Open Registry</Link>
                </Button>
             </Card>
 
-            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
+            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5 shadow-2xl">
               <CardHeader className="p-8 border-b border-white/5">
                 <CardTitle className="text-lg font-black text-white uppercase italic tracking-tight flex items-center gap-3">
                   <Megaphone className="text-primary" /> Notice Feed
@@ -292,12 +280,12 @@ export default function Dashboard() {
               </CardHeader>
               <CardContent className="p-8 space-y-6">
                 {notices?.length ? notices.map((n, i) => (
-                  <div key={i} className="pb-6 border-b border-white/5 last:border-0 last:pb-0">
+                  <div key={i} className="pb-6 border-b border-white/5 last:border-0 last:pb-0 hover:translate-x-1 transition-transform cursor-pointer">
                     <p className="font-black text-white uppercase italic text-xs mb-2 leading-tight">{n.title}</p>
                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">{n.date}</p>
                   </div>
                 )) : (
-                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20 text-center">No Broadcasts</p>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20 text-center">Broadcast Feed Empty</p>
                 )}
               </CardContent>
             </Card>
@@ -308,7 +296,7 @@ export default function Dashboard() {
            <h3 className="text-lg font-black text-white uppercase italic tracking-tighter">DARESGHA HAQOOQ UD DEEN</h3>
            <div className="flex items-center justify-center gap-3 text-[10px] font-black uppercase tracking-widest text-primary/40">
              <Code2 size={16} />
-             <span>Developer: Dar Suhail Ashraf</span>
+             <span>Suite v2.5 | Developer: Dar Suhail Ashraf</span>
            </div>
         </footer>
       </div>
@@ -318,7 +306,7 @@ export default function Dashboard() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2rem] overflow-hidden transition-all hover:scale-[1.02]", color)}>
+    <Card className={cn("rounded-[2rem] overflow-hidden transition-all hover:scale-[1.02] shadow-2xl", color)}>
       <CardContent className="p-8">
         <div className="flex justify-between items-start mb-6">
           <div className={cn("p-4 rounded-2xl bg-white/10", iconColor || "text-white")}>

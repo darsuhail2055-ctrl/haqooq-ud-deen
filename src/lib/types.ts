@@ -13,12 +13,12 @@ export interface User {
   status?: UserStatus;
   avatar?: string;
   phone?: string;
-  address?: string; // For Parents
-  subject?: string; // For Teachers
-  qualification?: string; // For Teachers
-  className?: string; // For Students
-  rollNumber?: string; // For Students
-  studentIds?: string[]; // For Parents
+  address?: string; 
+  subject?: string; 
+  qualification?: string; 
+  className?: string; 
+  rollNumber?: string; 
+  studentIds?: string[]; 
   gender?: Gender;
 }
 
