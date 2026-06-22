@@ -11,7 +11,7 @@ import {
   Users, Calendar, GraduationCap, Loader2, 
   ShieldAlert, ClipboardCheck,
   Megaphone, Clock, Plus, RefreshCw,
-  Code2, ShieldCheck, LogOut
+  Code2, ShieldCheck, LogOut, BookOpen
 } from 'lucide-react';
 import Link from 'next/link';
 import { collection, query, limit, orderBy, doc, where, setDoc, getDoc } from 'firebase/firestore';
@@ -263,7 +263,7 @@ export default function Dashboard() {
             <Card className="border-none bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden group">
                <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
                <GraduationCap size={48} className="mb-6 opacity-40" />
-               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Vault Access</h3>
+               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Registry Access</h3>
                <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed mb-6">
                  Secure access to academic transcripts and institutional records.
                </p>
