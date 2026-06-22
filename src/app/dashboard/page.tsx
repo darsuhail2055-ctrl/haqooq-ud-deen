@@ -5,6 +5,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc, useAuth } from '@/firebase';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp,
@@ -25,6 +26,7 @@ export default function Dashboard() {
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
+  
   const [retryCount, setRetryCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [showTimeoutUI, setShowTimeoutUI] = useState(false);
@@ -38,6 +40,7 @@ export default function Dashboard() {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
   }, [db, user?.uid, retryCount]);
+  
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
 
   // Hardened Watchdog: Trigger if still loading or if data is missing after 10s
