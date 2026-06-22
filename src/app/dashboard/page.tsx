@@ -7,15 +7,17 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { 
   Users, GraduationCap, Loader2, 
-  ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp
+  ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp,
+  Mail, Calendar, Megaphone
 } from 'lucide-react';
-import { collection, query, doc, where, setDoc, getDoc } from 'firebase/firestore';
+import { collection, query, doc, where, setDoc, getDoc, limit, orderBy } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { User, Student, AttendanceRecord, FeePayment } from '@/lib/types';
+import { User, Student, AttendanceRecord, FeePayment, Notice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
+import Link from 'next/link';
 
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
@@ -32,7 +34,7 @@ export default function Dashboard() {
   const todayDate = format(new Date(), 'yyyy-MM-dd');
   const currentMonth = format(new Date(), 'yyyy-MM');
 
-  // Watchdog timer to prevent infinite loading
+  // Watchdog timer
   useEffect(() => {
     const timer = setTimeout(() => {
       if (userLoading || (!profileData && !profileLoading)) setShowTimeoutUI(true);
@@ -53,26 +55,16 @@ export default function Dashboard() {
   const role = profileData?.role;
   const isHeadAdmin = role === 'PRIMARY_ADMIN';
   const isTeacher = role === 'TEACHER';
+  const isParent = role === 'PARENT';
+  const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Optimized queries with derived state
+  // --- STAFF QUERIES ---
   const usersQuery = useMemoFirebase(() => {
     if (!db || !isHeadAdmin) return null;
     return collection(db, 'users');
   }, [db, isHeadAdmin]);
   const { data: allUsers } = useCollection<User>(usersQuery);
-
-  const roleStats = useMemo(() => {
-    if (!allUsers) return { total: 0, teachers: 0, students: 0, parents: 0, admins: 0 };
-    return allUsers.reduce((acc, u) => {
-      acc.total++;
-      if (u.role === 'TEACHER') acc.teachers++;
-      if (u.role === 'STUDENT') acc.students++;
-      if (u.role === 'PARENT') acc.parents++;
-      if (u.role === 'PRIMARY_ADMIN') acc.admins++;
-      return acc;
-    }, { total: 0, teachers: 0, students: 0, parents: 0, admins: 0 });
-  }, [allUsers]);
 
   const studentsCountQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
@@ -86,7 +78,64 @@ export default function Dashboard() {
   }, [db, isStaff, todayDate]);
   const { data: todayAttendance } = useCollection<AttendanceRecord>(attendanceTodayQuery);
 
-  const attendanceStats = useMemo(() => {
+  const paymentsMonthQuery = useMemoFirebase(() => {
+    if (!db || !isStaff) return null;
+    return query(collection(db, 'payments'), where('month', '==', currentMonth));
+  }, [db, isStaff, currentMonth]);
+  const { data: monthlyPayments } = useCollection<FeePayment>(paymentsMonthQuery);
+
+  // --- STUDENT / PARENT QUERIES ---
+  const personalAttendanceQuery = useMemoFirebase(() => {
+    if (!db || !isStudent) return null;
+    return query(collection(db, 'attendance'), where('studentId', '==', user?.uid));
+  }, [db, isStudent, user?.uid]);
+  const { data: studentAttendance } = useCollection<AttendanceRecord>(personalAttendanceQuery);
+
+  const personalFeeQuery = useMemoFirebase(() => {
+    if (!db || !isStudent) return null;
+    return query(collection(db, 'payments'), where('studentId', '==', user?.uid), where('month', '==', currentMonth));
+  }, [db, isStudent, user?.uid, currentMonth]);
+  const { data: studentFee } = useCollection<FeePayment>(personalFeeQuery);
+
+  const parentChildrenQuery = useMemoFirebase(() => {
+    if (!db || !isParent || !profileData?.studentIds?.length) return null;
+    return query(collection(db, 'students'), where('id', 'in', profileData.studentIds));
+  }, [db, isParent, profileData?.studentIds]);
+  const { data: childrenList } = useCollection<Student>(parentChildrenQuery);
+
+  const parentAttendanceQuery = useMemoFirebase(() => {
+    if (!db || !isParent || !profileData?.studentIds?.length) return null;
+    return query(collection(db, 'attendance'), where('studentId', 'in', profileData.studentIds));
+  }, [db, isParent, profileData?.studentIds]);
+  const { data: childrenAttendance } = useCollection<AttendanceRecord>(parentAttendanceQuery);
+
+  const parentFeesQuery = useMemoFirebase(() => {
+    if (!db || !isParent || !profileData?.studentIds?.length) return null;
+    return query(collection(db, 'payments'), where('studentId', 'in', profileData.studentIds), where('month', '==', currentMonth));
+  }, [db, isParent, profileData?.studentIds, currentMonth]);
+  const { data: childrenFees } = useCollection<FeePayment>(parentFeesQuery);
+
+  // --- GLOBAL NOTICES ---
+  const noticesQuery = useMemoFirebase(() => {
+    if (!db) return null;
+    return query(collection(db, 'notices'), orderBy('date', 'desc'), limit(5));
+  }, [db]);
+  const { data: recentNotices } = useCollection<Notice>(noticesQuery);
+
+  // --- STATS DERIVATION ---
+  const roleStats = useMemo(() => {
+    if (!allUsers) return { total: 0, teachers: 0, students: 0, parents: 0, admins: 0 };
+    return allUsers.reduce((acc, u) => {
+      acc.total++;
+      if (u.role === 'TEACHER') acc.teachers++;
+      if (u.role === 'STUDENT') acc.students++;
+      if (u.role === 'PARENT') acc.parents++;
+      if (u.role === 'PRIMARY_ADMIN') acc.admins++;
+      return acc;
+    }, { total: 0, teachers: 0, students: 0, parents: 0, admins: 0 });
+  }, [allUsers]);
+
+  const staffAttendanceStats = useMemo(() => {
     const total = studentsList?.length || 0;
     const present = todayAttendance?.filter(a => a.status === 'Present').length || 0;
     const absent = todayAttendance?.filter(a => a.status === 'Absent').length || 0;
@@ -94,27 +143,20 @@ export default function Dashboard() {
     return { total, present, absent, percentage };
   }, [studentsList, todayAttendance]);
 
-  const paymentsMonthQuery = useMemoFirebase(() => {
-    if (!db || !isStaff) return null;
-    return query(collection(db, 'payments'), where('month', '==', currentMonth));
-  }, [db, isStaff, currentMonth]);
-  const { data: monthlyPayments } = useCollection<FeePayment>(paymentsMonthQuery);
+  const studentStats = useMemo(() => {
+    const total = studentAttendance?.length || 0;
+    const present = studentAttendance?.filter(a => a.status === 'Present').length || 0;
+    const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+    const currentPayment = studentFee?.[0];
+    return { percentage, feeStatus: currentPayment?.status || 'Unpaid', feePaid: currentPayment?.amountPaid || 0 };
+  }, [studentAttendance, studentFee]);
 
-  const feeStats = useMemo(() => {
-    if (!studentsList) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
-    const paymentMap = new Map();
-    monthlyPayments?.forEach(p => paymentMap.set(p.studentId, p));
-    let collected = 0; let pending = 0; let paidCount = 0; let partialCount = 0; let unpaidCount = 0;
-
-    studentsList.forEach(student => {
-      const payment = paymentMap.get(student.id);
-      const paid = payment?.amountPaid || 0;
-      const remaining = Math.max(0, BASE_FEE - paid);
-      collected += paid; pending += remaining;
-      if (remaining === 0) paidCount++; else if (paid === 0) unpaidCount++; else partialCount++;
-    });
-    return { collected, pending, paid: paidCount, partial: partialCount, unpaid: unpaidCount };
-  }, [monthlyPayments, studentsList]);
+  const parentStats = useMemo(() => {
+    const totalChildren = childrenList?.length || 0;
+    const totalPaid = childrenFees?.reduce((acc, f) => acc + (f.amountPaid || 0), 0) || 0;
+    const expected = totalChildren * BASE_FEE;
+    return { totalChildren, totalPaid, expected };
+  }, [childrenList, childrenFees]);
 
   const performRepair = useCallback(() => {
     if (!user || !db || isRepairingRef.current) return;
@@ -183,47 +225,90 @@ export default function Dashboard() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div className="space-y-1">
             <h1 className="text-3xl md:text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Cockpit</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">REAL-TIME REGISTRY MONITORING</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">{role?.replace('_', ' ')} PORTAL</p>
           </div>
         </div>
 
-        <section className="space-y-6">
-          <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-            <Activity className="text-primary" /> Daily Presence Logs
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
-            <StatCard title="Total Students" value={attendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" />
-            <StatCard title="Present Today" value={attendanceStats.present.toString()} label="Daily Presence" icon={<ShieldCheck />} color="bg-green-600/10 border-green-600/20 shadow-green-600/5" iconColor="text-green-500" />
-            <StatCard title="Absent Today" value={attendanceStats.absent.toString()} label="Missing Units" icon={<ShieldAlert />} color="bg-primary/10 border-primary/20 shadow-primary/5" iconColor="text-primary" />
-            <StatCard title="Presence Rate" value={`${attendanceStats.percentage}%`} label="Institutional %" icon={<PieChart />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-amber-500" />
-          </div>
-        </section>
+        {/* --- STAFF DASHBOARD --- */}
+        {isStaff && (
+          <>
+            <section className="space-y-6">
+              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                <Activity className="text-primary" /> Daily Presence Logs
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
+                <StatCard title="Total Students" value={staffAttendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" />
+                <StatCard title="Present Today" value={staffAttendanceStats.present.toString()} label="Daily Presence" icon={<ShieldCheck />} color="bg-green-600/10 border-green-600/20 shadow-green-600/5" iconColor="text-green-500" />
+                <StatCard title="Absent Today" value={staffAttendanceStats.absent.toString()} label="Missing Units" icon={<ShieldAlert />} color="bg-primary/10 border-primary/20 shadow-primary/5" iconColor="text-primary" />
+                <StatCard title="Presence Rate" value={`${staffAttendanceStats.percentage}%`} label="Institutional %" icon={<PieChart />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-amber-500" />
+              </div>
+            </section>
 
-        {isHeadAdmin && (
+            {isHeadAdmin && (
+              <section className="space-y-6">
+                <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                  <ShieldCheck className="text-primary" /> Population Audit
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-8">
+                  <StatCard title="Head Admin" value={roleStats.admins.toString()} label="Authority" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
+                  <StatCard title="Staff Teachers" value={roleStats.teachers.toString()} label="Instructional" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-blue-500" />
+                  <StatCard title="Active Scholars" value={roleStats.students.toString()} label="Enrollment" icon={<GraduationCap />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
+                  <StatCard title="Guardians" value={roleStats.parents.toString()} label="Parents" icon={<Heart />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-pink-500" />
+                  <StatCard title="Registry Total" value={roleStats.total.toString()} label="System Total" icon={<Users />} color="bg-primary text-white shadow-xl shadow-primary/20" />
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* --- STUDENT DASHBOARD --- */}
+        {isStudent && (
           <section className="space-y-6">
             <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-              <ShieldCheck className="text-primary" /> Population Audit
+              <PieChart className="text-primary" /> Academic Snapshot
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-8">
-              <StatCard title="Head Admin" value={roleStats.admins.toString()} label="Authority" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
-              <StatCard title="Staff Teachers" value={roleStats.teachers.toString()} label="Instructional" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-blue-500" />
-              <StatCard title="Active Scholars" value={roleStats.students.toString()} label="Enrollment" icon={<GraduationCap />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
-              <StatCard title="Guardians" value={roleStats.parents.toString()} label="Parents" icon={<Heart />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-pink-500" />
-              <StatCard title="Registry Total" value={roleStats.total.toString()} label="System Total" icon={<Users />} color="bg-primary text-white shadow-xl shadow-primary/20" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <StatCard title="Attendance Rate" value={`${studentStats.percentage}%`} label="Personal History" icon={<Activity />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
+              <StatCard title="Fee Status" value={studentStats.feeStatus} label={currentMonth} icon={<Wallet />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
+              <StatCard title="Amount Paid" value={`₹${studentStats.feePaid}`} label="Compliance" icon={<TrendingUp />} color="bg-primary text-white shadow-xl shadow-primary/20" />
             </div>
           </section>
         )}
 
+        {/* --- PARENT DASHBOARD --- */}
+        {isParent && (
+          <section className="space-y-6">
+            <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+              <Heart className="text-primary" /> Family Overview
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <StatCard title="Linked Scholars" value={parentStats.totalChildren.toString()} label="Dependents" icon={<GraduationCap />} color="bg-zinc-950/40 border-white/5" iconColor="text-blue-500" />
+              <StatCard title="Family Settlement" value={`₹${parentStats.totalPaid}`} label="Total Paid" icon={<Wallet />} color="bg-primary text-white shadow-xl shadow-primary/20" />
+              <StatCard title="Monthly Expected" value={`₹${parentStats.expected}`} label="Current Dues" icon={<Activity />} color="bg-zinc-950/40 border-white/5" iconColor="text-amber-500" />
+            </div>
+          </section>
+        )}
+
+        {/* --- RECENT NOTICES (Common for all) --- */}
         <section className="space-y-6">
-          <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-            <Wallet className="text-primary" /> Financial Registry {format(new Date(), 'MMMM')}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-8">
-            <StatCard title="Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary text-white shadow-xl shadow-primary/20" />
-            <StatCard title="Pending" value={`₹${feeStats.pending}`} label="Actual Pending" icon={<Wallet />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
-            <StatCard title="Paid Units" value={feeStats.paid.toString()} label="Compliance" icon={<ShieldCheck />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
-            <StatCard title="Partial Units" value={feeStats.partial.toString()} label="Settlements" icon={<RefreshCw />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-amber-500" />
-            <StatCard title="Unpaid Units" value={feeStats.unpaid.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+              <Megaphone className="text-primary" /> Institutional Feeds
+            </h2>
+            <Link href="/notices" className="text-[10px] font-black uppercase text-primary hover:underline tracking-widest">View All</Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {recentNotices?.map(notice => (
+              <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 hover:bg-white/5 transition-colors cursor-pointer group">
+                <div className="flex justify-between items-start mb-4">
+                  <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
+                  <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{notice.date}</span>
+                </div>
+                <h3 className="font-black text-white uppercase italic text-lg mb-2 group-hover:text-primary transition-colors">{notice.title}</h3>
+                <p className="text-[11px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
+              </Card>
+            ))}
+            {!recentNotices?.length && <p className="text-muted-foreground text-[10px] font-black uppercase tracking-widest opacity-20">No recent announcements</p>}
           </div>
         </section>
       </div>
