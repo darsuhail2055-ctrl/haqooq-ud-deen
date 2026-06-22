@@ -79,26 +79,26 @@ export default function Dashboard() {
   const { data: studentsList } = useCollection<Student>(studentsCountQuery);
 
   const attendanceTodayQuery = useMemoFirebase(() => {
-    if (!db || !isStaff) return null;
+    if (!db || !isStaff || !todayDate) return null;
     return query(collection(db, 'attendance'), where('date', '==', todayDate));
   }, [db, isStaff, todayDate]);
   const { data: todayAttendance } = useCollection<AttendanceRecord>(attendanceTodayQuery);
 
   const paymentsMonthQuery = useMemoFirebase(() => {
-    if (!db || !isStaff) return null;
+    if (!db || !isStaff || !currentMonth) return null;
     return query(collection(db, 'payments'), where('month', '==', currentMonth));
   }, [db, isStaff, currentMonth]);
   const { data: monthlyPayments } = useCollection<FeePayment>(paymentsMonthQuery);
 
   // --- STUDENT / PARENT QUERIES ---
   const personalAttendanceQuery = useMemoFirebase(() => {
-    if (!db || !isStudent) return null;
+    if (!db || !isStudent || !user?.uid) return null;
     return query(collection(db, 'attendance'), where('studentId', '==', user?.uid));
   }, [db, isStudent, user?.uid]);
   const { data: studentAttendance } = useCollection<AttendanceRecord>(personalAttendanceQuery);
 
   const personalFeeQuery = useMemoFirebase(() => {
-    if (!db || !isStudent) return null;
+    if (!db || !isStudent || !user?.uid || !currentMonth) return null;
     return query(collection(db, 'payments'), where('studentId', '==', user?.uid), where('month', '==', currentMonth));
   }, [db, isStudent, user?.uid, currentMonth]);
   const { data: studentFee } = useCollection<FeePayment>(personalFeeQuery);
@@ -116,7 +116,7 @@ export default function Dashboard() {
   const { data: childrenAttendance } = useCollection<AttendanceRecord>(parentAttendanceQuery);
 
   const parentFeesQuery = useMemoFirebase(() => {
-    if (!db || !isParent || !profileData?.studentIds?.length) return null;
+    if (!db || !isParent || !profileData?.studentIds?.length || !currentMonth) return null;
     return query(collection(db, 'payments'), where('studentId', 'in', profileData.studentIds), where('month', '==', currentMonth));
   }, [db, isParent, profileData?.studentIds, currentMonth]);
   const { data: childrenFees } = useCollection<FeePayment>(parentFeesQuery);

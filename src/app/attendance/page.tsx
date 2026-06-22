@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -43,7 +42,7 @@ export default function AttendancePage() {
   const { data: profile, loading: profileLoading } = useDoc<User>(profileRef);
 
   const role = profile?.role;
-  const isStaff = role === 'PRIMARY_ADMIN' || role === 'SUB_ADMIN' || role === 'TEACHER';
+  const isStaff = role === 'PRIMARY_ADMIN' || role === 'TEACHER';
   const isParent = role === 'PARENT';
   const isStudent = role === 'STUDENT';
 
@@ -52,7 +51,7 @@ export default function AttendancePage() {
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
     if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
-    if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
+    if (isStudent && user?.uid) return query(studentsRef, where('id', '==', user.uid));
     return null;
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid]);
   
@@ -60,11 +59,11 @@ export default function AttendancePage() {
 
   const dateStr = format(date, "yyyy-MM-dd");
   const recordsQuery = useMemoFirebase(() => {
-    if (!db || !profile) return null;
+    if (!db || !profile || !dateStr) return null;
     const q = query(collection(db, 'attendance'), where('date', '==', dateStr));
     if (isStaff) return q;
     if (isParent && profile.studentIds?.length) return query(q, where('studentId', 'in', profile.studentIds));
-    if (isStudent) return query(q, where('studentId', '==', user?.uid));
+    if (isStudent && user?.uid) return query(q, where('studentId', '==', user.uid));
     return null;
   }, [db, !!profile, dateStr, isStaff, isParent, isStudent, user?.uid]);
   
