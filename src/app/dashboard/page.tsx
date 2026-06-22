@@ -3,15 +3,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc, useAuth } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { 
   Users, GraduationCap, Loader2, 
-  ShieldAlert, ClipboardCheck,
-  RefreshCw, TrendingUp, Wallet, ShieldCheck, Heart, PieChart, Activity, AlertCircle, LogOut
+  ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp
 } from 'lucide-react';
-import { collection, query, limit, orderBy, doc, where, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, query, doc, where, setDoc, getDoc, updateDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { User, Student, AttendanceRecord, FeePayment } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -49,7 +47,7 @@ export default function Dashboard() {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
   }, [db, user?.uid, retryCount]);
-  const { data: profileData, loading: profileLoading, error: profileError } = useDoc<User>(profileRef);
+  const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
 
   const role = profileData?.role;
   const isHeadAdmin = role === 'PRIMARY_ADMIN';
@@ -104,16 +102,16 @@ export default function Dashboard() {
     if (!studentsList) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
     const paymentMap = new Map();
     monthlyPayments?.forEach(p => paymentMap.set(p.studentId, p));
-    let collected = 0; let pending = 0; let paid = 0; let partial = 0; let unpaid = 0;
+    let collected = 0; let pending = 0; let paidCount = 0; let partialCount = 0; let unpaidCount = 0;
 
     studentsList.forEach(student => {
       const payment = paymentMap.get(student.id);
-      const amountPaid = payment?.amountPaid || 0;
-      const remaining = Math.max(0, BASE_FEE - amountPaid);
-      collected += amountPaid; pending += remaining;
-      if (remaining === 0) paid++; else if (amountPaid === 0) unpaid++; else partial++;
+      const paid = payment?.amountPaid || 0;
+      const remaining = Math.max(0, BASE_FEE - paid);
+      collected += paid; pending += remaining;
+      if (remaining === 0) paidCount++; else if (paid === 0) unpaidCount++; else partialCount++;
     });
-    return { collected, pending, paid, partial, unpaid };
+    return { collected, pending, paid: paidCount, partial: partialCount, unpaid: unpaidCount };
   }, [monthlyPayments, studentsList]);
 
   const performRepair = useCallback(() => {
@@ -123,13 +121,7 @@ export default function Dashboard() {
     const userRef = doc(db, 'users', user.uid);
     getDoc(userRef)
       .then((snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as User;
-          if (!data.role) {
-            const isPrimary = user.email?.toLowerCase() === 'darsuhail2055@gmail.com';
-            return updateDoc(userRef, { role: isPrimary ? 'PRIMARY_ADMIN' : 'STUDENT' });
-          }
-        } else {
+        if (!snap.exists()) {
           const isPrimary = user.email?.toLowerCase() === 'darsuhail2055@gmail.com';
           const repairProfile: User = {
             id: user.uid,
@@ -145,7 +137,7 @@ export default function Dashboard() {
       .then(() => {
         setRetryCount(prev => prev + 1);
         setShowTimeoutUI(false);
-        toast({ title: "Registry Synced" });
+        toast({ title: "Identity Registry Re-Synced" });
       })
       .finally(() => {
         setIsSyncing(false);
@@ -157,7 +149,7 @@ export default function Dashboard() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black space-y-8 p-6">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">IDENTITY HANDSHAKE</p>
+        <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">Establishing Identity Handshake...</p>
       </div>
     );
   }
@@ -188,14 +180,14 @@ export default function Dashboard() {
       <div className="space-y-12 pb-12">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-1">
-            <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Oversight</h1>
+            <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Cockpit</h1>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">REAL-TIME REGISTRY MONITORING</p>
           </div>
         </div>
 
         <section className="space-y-8">
           <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
-            <Activity className="text-primary" /> Attendance Registry Today
+            <Activity className="text-primary" /> Daily Presence Logs
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             <StatCard title="Total Students" value={attendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" />
@@ -208,7 +200,7 @@ export default function Dashboard() {
         {isHeadAdmin && (
           <section className="space-y-8">
             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
-              <ShieldCheck className="text-primary" /> Identity Distribution
+              <ShieldCheck className="text-primary" /> Population Audit
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
               <StatCard title="Head Admin" value={roleStats.admins.toString()} label="Authority" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
@@ -226,7 +218,7 @@ export default function Dashboard() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
             <StatCard title="Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary text-white shadow-xl shadow-primary/20" />
-            <StatCard title="Receivables" value={`₹${feeStats.pending}`} label="Actual Pending" icon={<Wallet />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
+            <StatCard title="Pending" value={`₹${feeStats.pending}`} label="Actual Pending" icon={<Wallet />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
             <StatCard title="Paid Units" value={feeStats.paid.toString()} label="Compliance" icon={<ShieldCheck />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
             <StatCard title="Partial Units" value={feeStats.partial.toString()} label="Settlements" icon={<RefreshCw />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-amber-500" />
             <StatCard title="Unpaid Units" value={feeStats.unpaid.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />

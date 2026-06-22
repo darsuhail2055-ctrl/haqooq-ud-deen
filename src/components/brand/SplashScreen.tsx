@@ -38,14 +38,14 @@ export function SplashScreen() {
           <div className="h-px w-24 bg-primary/40 mx-auto my-3" />
         </div>
         
-        <div className="mt-8 flex flex-col items-center gap-3 text-primary/60">
+        <div className="mt-8 flex flex-col items-center gap-3">
            <div className="flex flex-col items-center gap-1">
-             <Code2 size={20} className="animate-pulse" />
-             <p className="text-[10px] font-black uppercase tracking-[0.4em]">Developed by Dar Suhail Ashraf</p>
+             <Code2 size={20} className="text-primary/60 animate-pulse" />
+             <p className="text-[10px] font-black uppercase tracking-[0.4em] text-primary/80">Developed by Dar Suhail Ashraf</p>
            </div>
            <div className="flex flex-col items-center gap-1 mt-2">
              <ShieldCheck size={18} className="text-primary/40" />
-             <p className="text-[10px] font-black uppercase tracking-[0.4em] text-primary/80">Managed by Zakir Hussain Shah</p>
+             <p className="text-[10px] font-black uppercase tracking-[0.4em] text-primary/60">Managed by Zakir Hussain Shah</p>
            </div>
         </div>
 

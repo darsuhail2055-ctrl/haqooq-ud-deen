@@ -1,21 +1,19 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, useAuth } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { 
   CreditCard, Loader2, Search, 
-  CheckCircle2, AlertCircle, IndianRupee, 
-  Save, History, Wallet, TrendingUp,
-  RefreshCw, LogOut, ShieldAlert
+  CheckCircle2, Wallet, TrendingUp,
+  RefreshCw, Save, ShieldAlert
 } from 'lucide-react';
-import { collection, doc, setDoc, query, where, orderBy } from 'firebase/firestore';
-import { signOut } from 'firebase/auth';
+import { collection, doc, setDoc, query, where } from 'firebase/firestore';
 import { FeePayment, User, Student } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -26,7 +24,6 @@ import { useRouter } from 'next/navigation';
 
 export default function FeesPage() {
   const { user, loading: userLoading } = useUser();
-  const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
@@ -59,8 +56,6 @@ export default function FeesPage() {
 
   const isHeadAdmin = profile?.role === 'PRIMARY_ADMIN';
   const isTeacher = profile?.role === 'TEACHER';
-  const isParent = profile?.role === 'PARENT';
-  const isStudent = profile?.role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
   const studentsQuery = useMemoFirebase(() => {
@@ -130,7 +125,7 @@ export default function FeesPage() {
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Registry Synchronized", description: "All settlements updated." });
+      toast({ title: "Financial Registry Synced", description: "All settlements updated successfully." });
     }).finally(() => setBulkSaving(false));
   };
 
@@ -171,8 +166,8 @@ export default function FeesPage() {
         <div className="space-y-4 max-w-sm">
           <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Timeout</h2>
           <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The financial registry could not be reached. Verify institutional clearance.</p>
-          <Button onClick={() => setRetryCount(c => c + 1)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px]">
-            <RefreshCw className="mr-2" size={16} /> Re-Sync Session
+          <Button onClick={() => setRetryCount(c => c + 1)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">
+            <RefreshCw className="mr-2" size={16} /> Re-Sync Registry
           </Button>
         </div>
       </div>
@@ -184,7 +179,7 @@ export default function FeesPage() {
       <div className="space-y-8 pb-12">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
-            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Financial Registry</h1>
+            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Financial Ledger</h1>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Monthly Fee Registry (Unit: {BASE_FEE})</p>
           </div>
           
@@ -198,7 +193,7 @@ export default function FeesPage() {
             {isHeadAdmin && (
               <Button onClick={handleBulkSync} disabled={bulkSaving} className="bg-primary hover:bg-primary/90 h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-8 shadow-xl shadow-primary/20">
                 {bulkSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" size={16} />}
-                Sync Registry
+                Sync Ledger
               </Button>
             )}
           </div>
@@ -305,7 +300,7 @@ export default function FeesPage() {
         ) : (
           <div className="py-24 text-center opacity-20">
             <CreditCard size={80} className="mx-auto mb-6" />
-            <p className="font-black uppercase tracking-[0.2em]">Individual Records Handshake Required</p>
+            <p className="font-black uppercase tracking-[0.2em]">Institutional Handshake Required</p>
           </div>
         )}
       </div>

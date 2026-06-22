@@ -102,17 +102,15 @@ export function AppSidebar({ role }: { role: Role }) {
       </SidebarContent>
 
       <SidebarFooter className="p-6 border-t border-white/5 space-y-4">
-        <div className="px-4 py-4 bg-white/5 rounded-3xl text-center group-data-[collapsible=icon]:hidden border border-white/5 backdrop-blur-sm shadow-xl space-y-3">
-          <div>
-            <p className="text-[9px] font-black text-primary mt-1 uppercase tracking-wider italic text-center">HAQOOQ UD DEEN</p>
-          </div>
-          <div className="pt-2 border-t border-white/5 flex flex-col items-center gap-2">
-            <div className="flex flex-col items-center gap-1 text-primary/40">
-              <Code2 size={12} />
-              <p className="text-[7px] font-black uppercase tracking-[0.2em] text-center">Developed by Dar Suhail Ashraf</p>
+        <div className="px-4 py-4 bg-white/5 rounded-3xl group-data-[collapsible=icon]:hidden border border-white/5 backdrop-blur-sm shadow-xl space-y-4">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-primary/60">
+              <Code2 size={14} className="shrink-0" />
+              <p className="text-[7px] font-black uppercase tracking-[0.2em] leading-tight">Developed by Dar Suhail Ashraf</p>
             </div>
-            <div className="flex flex-col items-center gap-1 text-primary/60">
-              <p className="text-[7px] font-black uppercase tracking-[0.2em] text-center italic">Managed by Zakir Hussain Shah</p>
+            <div className="flex items-center gap-2 text-primary/40">
+              <ShieldCheck size={14} className="shrink-0" />
+              <p className="text-[7px] font-black uppercase tracking-[0.2em] leading-tight italic">Managed by Zakir Hussain Shah</p>
             </div>
           </div>
         </div>
