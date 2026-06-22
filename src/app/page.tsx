@@ -259,7 +259,7 @@ export default function LoginPage() {
                       </div>
                       <div className="space-y-2">
                         <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Roll ID</Label>
-                        <Input value={rollNumber} onChange={(e) => setRollNumber(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold font-mono text-primary uppercase" />
+                        <Input value={rollNumber} onChange={(e) => setRollNumber(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-black font-mono text-primary uppercase" />
                       </div>
                     </div>
                   )}
