@@ -33,6 +33,7 @@ export default function Dashboard() {
   const [showManualSync, setShowManualSync] = useState(false);
   
   const isRepairingRef = useRef(false);
+  const BASE_FEE = 100;
 
   useEffect(() => {
     if (!userLoading && !user) {
@@ -145,7 +146,6 @@ export default function Dashboard() {
 
   const activeId = isStudent ? user?.uid : activeChildId;
 
-  // Actual Payment Stats only
   const paymentsQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     if (isStaff) return collection(db, 'payments');
@@ -159,12 +159,14 @@ export default function Dashboard() {
     if (!payments) return { collected: 0, pending: 0, paidCount: 0, partialCount: 0, unpaidCount: 0 };
     const collected = payments.reduce((acc, p) => acc + (p.amountPaid || 0), 0);
     
-    // Calculate actual pending balance for recorded entries
-    const pending = payments.reduce((acc, p) => acc + Math.max(0, 1000 - (p.amountPaid || 0)), 0);
+    // Individual logic: Pending = BASE_FEE - Paid per student record
+    const pending = payments.reduce((acc, p) => acc + Math.max(0, BASE_FEE - (p.amountPaid || 0)), 0);
     
     const paidCount = payments.filter(p => p.status === 'Paid').length;
     const partialCount = payments.filter(p => p.status === 'Partial').length;
-    const unpaidCount = (students?.length || 0) - paidCount - partialCount;
+    
+    const totalStudentCount = students?.length || 0;
+    const unpaidCount = Math.max(0, totalStudentCount - paidCount - partialCount);
 
     return { collected, pending, paidCount, partialCount, unpaidCount };
   }, [payments, students]);
@@ -231,7 +233,7 @@ export default function Dashboard() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
           <StatCard title="Total Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary" />
-          <StatCard title="Amount Pending" value={`₹${feeStats.pending}`} label="Institutional Dues" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+          <StatCard title="Actual Pending" value={`₹${Math.max(0, feeStats.pending)}`} label="Institutional Dues" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
           <StatCard title="Paid Units" value={feeStats.paidCount.toString()} label="Full Compliance" icon={<Users />} color="bg-zinc-900 border border-white/5" iconColor="text-green-500" />
           <StatCard title="Partial Units" value={feeStats.partialCount.toString()} label="Awaiting Settlement" icon={<CreditCard />} color="bg-zinc-900 border border-white/5" iconColor="text-amber-500" />
           <StatCard title="Unpaid Units" value={feeStats.unpaidCount.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
@@ -243,7 +245,7 @@ export default function Dashboard() {
               <CardHeader className="p-8 border-b border-white/5 flex flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                    <CreditCard className="text-primary" /> Actual Payment Registry
+                    <CreditCard className="text-primary" /> Individual Registry
                   </CardTitle>
                 </div>
                 {isParent && children && children.length > 1 && (
@@ -277,7 +279,7 @@ export default function Dashboard() {
                   )) : (
                     <div className="py-20 text-center opacity-20">
                       <CreditCard size={48} className="mx-auto mb-4" />
-                      <p className="font-black uppercase text-xs tracking-widest">No Verified Payments</p>
+                      <p className="font-black uppercase text-xs tracking-widest">No Registry Entries</p>
                     </div>
                   )}
                 </div>
@@ -291,7 +293,7 @@ export default function Dashboard() {
                <CreditCard size={48} className="mb-6 opacity-40" />
                <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Financial Ledger</h3>
                <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed mb-6">
-                 Authorized access to institutional collection data.
+                 Authorized registry of individual institutional dues.
                </p>
                <Button asChild variant="secondary" className="w-full bg-white text-black font-black uppercase text-[10px] h-14 rounded-2xl shadow-xl">
                  <Link href="/fees">Audit Registry</Link>

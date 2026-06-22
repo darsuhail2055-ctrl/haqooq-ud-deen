@@ -9,9 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { 
-  CreditCard, Wallet, Loader2, Search, 
+  CreditCard, Loader2, Search, 
   CheckCircle2, AlertCircle, IndianRupee, 
-  Save, History, Calendar as CalendarIcon
+  Save, History
 } from 'lucide-react';
 import { collection, doc, setDoc, query, where, orderBy } from 'firebase/firestore';
 import { FeePayment, User, Student } from '@/lib/types';
@@ -45,6 +45,8 @@ export default function FeesPage() {
   const isStudent = profile?.role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
+  const BASE_FEE = 100;
+
   // Fetch all students for the registry
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
@@ -71,22 +73,34 @@ export default function FeesPage() {
   }, [currentPayments]);
 
   const handleUpdateLocalStatus = (studentId: string, status: FeePayment['status']) => {
+    let amount = 0;
+    if (status === 'Paid') amount = BASE_FEE;
+    if (status === 'Unpaid') amount = 0;
+    
     setLocalPayments(prev => ({
       ...prev,
       [studentId]: {
         ...prev[studentId],
-        status
+        status,
+        amountPaid: status === 'Partial' ? (prev[studentId]?.amountPaid || 0) : amount
       }
     }));
   };
 
-  const handleUpdateLocalAmount = (studentId: string, amount: string) => {
-    const num = parseFloat(amount) || 0;
+  const handleUpdateLocalAmount = (studentId: string, amountStr: string) => {
+    const amount = parseFloat(amountStr) || 0;
+    let status: FeePayment['status'] = 'Unpaid';
+    
+    if (amount >= BASE_FEE) status = 'Paid';
+    else if (amount > 0) status = 'Partial';
+    else status = 'Unpaid';
+
     setLocalPayments(prev => ({
       ...prev,
       [studentId]: {
         ...prev[studentId],
-        amountPaid: num
+        amountPaid: amount,
+        status: status
       }
     }));
   };
@@ -107,7 +121,7 @@ export default function FeesPage() {
         studentName: s.name,
         className: s.className,
         month: selectedMonth,
-        amountExpected: 1000, // Fixed base fee per student
+        amountExpected: BASE_FEE,
         amountPaid: payment.amountPaid || 0,
         status: payment.status || 'Unpaid',
         datePaid: payment.datePaid || format(new Date(), 'yyyy-MM-dd'),
@@ -123,7 +137,7 @@ export default function FeesPage() {
 
     try {
       await Promise.all(promises);
-      toast({ title: "Financial Registry Synced", description: "Actual payments recorded successfully." });
+      toast({ title: "Registry Synchronized", description: "Per-student calculations updated." });
     } finally {
       setBulkSaving(false);
     }
@@ -151,15 +165,15 @@ export default function FeesPage() {
   );
 
   const totalCollected = currentPayments?.reduce((acc, p) => acc + (p.amountPaid || 0), 0) || 0;
-  const totalPending = (students?.length || 0) * 1000 - totalCollected;
+  const totalPending = (students?.length || 0) * BASE_FEE - totalCollected;
 
   return (
     <DashboardLayout user={profile}>
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
-            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Actual Financial Registry</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Live Institutional Payment Tracking</p>
+            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Financial Registry</h1>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Monthly Fee Registry (Unit: {BASE_FEE})</p>
           </div>
           
           <div className="flex gap-4">
@@ -172,7 +186,7 @@ export default function FeesPage() {
             {isHeadAdmin && (
               <Button onClick={handleBulkSync} disabled={bulkSaving} className="bg-primary hover:bg-primary/90 h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-8 shadow-xl shadow-primary/20">
                 {bulkSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" size={16} />}
-                Sync Payments
+                Sync Registry
               </Button>
             )}
           </div>
@@ -181,10 +195,10 @@ export default function FeesPage() {
         {isStaff ? (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <StatItem title="Amount Collected" value={`₹${totalCollected}`} icon={<CheckCircle2 />} color="text-green-500" />
-              <StatItem title="Amount Pending" value={`₹${totalPending > 0 ? totalPending : 0}`} icon={<AlertCircle />} color="text-primary" />
+              <StatItem title="Collected" value={`₹${totalCollected}`} icon={<CheckCircle2 />} color="text-green-500" />
+              <StatItem title="Pending" value={`₹${Math.max(0, totalPending)}`} icon={<AlertCircle />} color="text-primary" />
               <StatItem title="Paid Students" value={(currentPayments?.filter(p => p.status === 'Paid').length || 0).toString()} icon={<CheckCircle2 />} color="text-green-500" />
-              <StatItem title="Unpaid Students" value={((students?.length || 0) - (currentPayments?.filter(p => p.status === 'Paid').length || 0)).toString()} icon={<AlertCircle />} color="text-primary" />
+              <StatItem title="Compliance Rate" value={students?.length ? `${Math.round(((currentPayments?.filter(p => p.status === 'Paid').length || 0) / students.length) * 100)}%` : '0%'} icon={<CreditCard />} color="text-amber-500" />
             </div>
 
             <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
@@ -192,7 +206,7 @@ export default function FeesPage() {
                 <div className="relative max-w-sm w-full">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                   <Input 
-                    placeholder="Search student records..." 
+                    placeholder="Filter registry..." 
                     className="pl-12 h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -207,20 +221,19 @@ export default function FeesPage() {
                     <Table>
                       <TableHeader className="bg-white/5">
                         <TableRow className="border-white/5">
-                          <TableHead className="px-8 font-black uppercase text-[10px] tracking-widest text-muted-foreground">Student Identity</TableHead>
+                          <TableHead className="px-8 font-black uppercase text-[10px] tracking-widest text-muted-foreground">Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Amount Paid</TableHead>
-                          <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Remaining Balance</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Remaining</TableHead>
                           <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Status</TableHead>
-                          <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Last Payment</TableHead>
-                          {isHeadAdmin && <TableHead className="px-8 text-right font-black uppercase text-[10px] tracking-widest text-muted-foreground">Action</TableHead>}
+                          {isHeadAdmin && <TableHead className="px-8 text-right font-black uppercase text-[10px] tracking-widest text-muted-foreground">Dispatch Status</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {filteredStudents.map((s) => {
                           const payment = localPayments[s.id] || {};
-                          const status = payment.status || 'Unpaid';
                           const paid = payment.amountPaid || 0;
-                          const balance = Math.max(0, 1000 - paid);
+                          const balance = Math.max(0, BASE_FEE - paid);
+                          const status = payment.status || 'Unpaid';
 
                           return (
                             <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors group">
@@ -230,12 +243,15 @@ export default function FeesPage() {
                               </TableCell>
                               <TableCell>
                                 {isHeadAdmin ? (
-                                  <Input 
-                                    type="number" 
-                                    value={paid}
-                                    onChange={(e) => handleUpdateLocalAmount(s.id, e.target.value)}
-                                    className="w-24 h-9 bg-white/5 border-white/10 rounded-xl font-black text-xs text-primary"
-                                  />
+                                  <div className="relative w-32">
+                                    <Input 
+                                      type="number" 
+                                      value={paid}
+                                      onChange={(e) => handleUpdateLocalAmount(s.id, e.target.value)}
+                                      className="h-9 bg-white/5 border-white/10 rounded-xl font-black text-xs text-primary pl-6"
+                                    />
+                                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-white/30">₹</span>
+                                  </div>
                                 ) : (
                                   <span className="font-black text-primary italic text-xs">₹{paid}</span>
                                 )}
@@ -246,9 +262,6 @@ export default function FeesPage() {
                                   "font-black uppercase text-[8px] tracking-widest px-3 py-1 rounded-lg shadow-lg",
                                   status === 'Paid' ? "bg-green-600 shadow-green-600/20" : status === 'Unpaid' ? "bg-primary shadow-primary/20" : "bg-amber-600 shadow-amber-600/20"
                                 )}>{status}</Badge>
-                              </TableCell>
-                              <TableCell className="text-[10px] font-bold text-muted-foreground uppercase">
-                                {payment.datePaid || 'No History'}
                               </TableCell>
                               {isHeadAdmin && (
                                 <TableCell className="px-8 text-right">
@@ -284,7 +297,7 @@ export default function FeesPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-6">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tighter mb-4 flex items-center gap-3">
-                <History className="text-primary" /> Your Payment History
+                <History className="text-primary" /> Individual Registry
               </h2>
               {familyPayments?.map((p, i) => (
                 <Card key={i} className="bg-white/5 border-white/5 rounded-3xl p-8 hover:bg-white/10 transition-all">
@@ -292,20 +305,20 @@ export default function FeesPage() {
                     <div className="space-y-2">
                       <p className="text-[10px] font-black uppercase tracking-widest text-primary">{p.month}</p>
                       <h3 className="text-lg font-black text-white uppercase italic">{p.studentName}</h3>
-                      <p className="text-[9px] font-bold text-muted-foreground uppercase">Compliance Date: {p.datePaid}</p>
+                      <p className="text-[9px] font-bold text-muted-foreground uppercase">Registry Handshake: {p.datePaid}</p>
                     </div>
                     <div className="text-right space-y-2 w-full sm:w-auto">
                       <div className="flex items-center justify-between sm:justify-end gap-4">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Amount Paid:</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Paid:</span>
                         <span className="text-2xl font-black italic text-white tracking-tighter">₹{p.amountPaid}</span>
                       </div>
                       <div className="flex items-center justify-between sm:justify-end gap-4">
-                        <span className="text-[9px] font-bold uppercase text-muted-foreground">Balance:</span>
-                        <span className="text-sm font-black text-primary">₹{Math.max(0, 1000 - p.amountPaid)}</span>
+                        <span className="text-[9px] font-bold uppercase text-muted-foreground">Remaining:</span>
+                        <span className="text-sm font-black text-primary">₹{Math.max(0, BASE_FEE - p.amountPaid)}</span>
                       </div>
                       <Badge className={cn(
                         "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl shadow-lg",
-                        p.status === 'Paid' ? "bg-green-600" : "bg-primary"
+                        p.status === 'Paid' ? "bg-green-600" : p.status === 'Partial' ? "bg-amber-600" : "bg-primary"
                       )}>{p.status}</Badge>
                     </div>
                   </div>
@@ -314,7 +327,7 @@ export default function FeesPage() {
               {!familyPayments?.length && (
                 <div className="py-24 text-center opacity-20">
                   <CreditCard size={80} className="mx-auto mb-6" />
-                  <p className="font-black uppercase tracking-[0.2em]">No Payment Records Found</p>
+                  <p className="font-black uppercase tracking-[0.2em]">No Individual Records Found</p>
                 </div>
               )}
             </div>
@@ -323,12 +336,12 @@ export default function FeesPage() {
               <Card className="bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden group">
                 <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
                 <IndianRupee size={48} className="mb-6 opacity-40" />
-                <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Total Dues</h3>
+                <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Registry Dues</h3>
                 <p className="text-4xl font-black italic tracking-tighter mb-4">
-                  ₹{familyPayments?.reduce((acc, p) => acc + Math.max(0, 1000 - p.amountPaid), 0) || 0}
+                  ₹{familyPayments?.reduce((acc, p) => acc + Math.max(0, BASE_FEE - p.amountPaid), 0) || 0}
                 </p>
                 <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed">
-                  Actual remaining balance across all institutional months.
+                  Individual balance across all institutional months.
                 </p>
               </Card>
             </div>
@@ -344,7 +357,7 @@ function StatItem({ title, value, icon, color }: { title: string, value: string,
     <Card className="bg-zinc-950 border-white/5 rounded-[2rem] p-8 shadow-2xl">
       <div className="flex items-center justify-between mb-4">
         <div className={cn("p-3 rounded-2xl bg-white/5", color)}>{icon}</div>
-        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground italic">Registry Data</p>
+        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground italic">Registry Intelligence</p>
       </div>
       <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-60 mb-1">{title}</p>
       <p className="text-3xl font-black italic text-white tracking-tighter">{value}</p>
