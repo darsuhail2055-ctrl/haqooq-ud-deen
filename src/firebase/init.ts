@@ -1,3 +1,4 @@
+
 'use client';
 
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
@@ -8,7 +9,7 @@ import { firebaseConfig } from './config';
 
 /**
  * Initializes Firebase with production services and explicit validation.
- * Optimized for Next.js 15 Turbopack to prevent server-side hangs.
+ * Optimized for hot-reloading stability and idempotent behavior.
  */
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
@@ -24,22 +25,25 @@ export function initializeFirebase(): {
   const isConfigValid = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
   if (!isConfigValid) {
+    console.error("Firebase Configuration is missing mandatory environment variables.");
     return { firebaseApp: null, firestore: null, auth: null, storage: null };
   }
 
   try {
-    const firebaseApp = getApps().length === 0 
+    const apps = getApps();
+    const firebaseApp = apps.length === 0 
       ? initializeApp(firebaseConfig) 
-      : getApp();
+      : apps[0];
       
     let firestore: Firestore;
     try {
-      // Experimental: long polling ensures connectivity in restricted network environments.
+      // Use existing instance if already initialized to prevent double-initialization errors
+      firestore = getFirestore(firebaseApp);
+    } catch (e) {
+      // If not yet initialized, use settings for optimized browser connectivity
       firestore = initializeFirestore(firebaseApp, {
         experimentalForceLongPolling: true,
       });
-    } catch (e) {
-      firestore = getFirestore(firebaseApp);
     }
 
     const auth = getAuth(firebaseApp);
@@ -47,6 +51,7 @@ export function initializeFirebase(): {
 
     return { firebaseApp, firestore, auth, storage };
   } catch (error) {
+    console.error("Critical Firebase Initialization Failure:", error);
     return { firebaseApp: null, firestore: null, auth: null, storage: null };
   }
 }

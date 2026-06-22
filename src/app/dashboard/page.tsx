@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -34,13 +35,16 @@ export default function Dashboard() {
   const todayDate = format(new Date(), 'yyyy-MM-dd');
   const currentMonth = format(new Date(), 'yyyy-MM');
 
-  // Watchdog timer
+  // Hardened Watchdog: Trigger if still loading or if data is missing after 10s
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (userLoading || (!profileData && !profileLoading)) setShowTimeoutUI(true);
+      if (userLoading || profileLoading || (!profileData && !profileLoading)) {
+        console.warn("Institutional Dashboard handshake timed out. Activating restoration UI.");
+        setShowTimeoutUI(true);
+      }
     }, 10000);
     return () => clearTimeout(timer);
-  }, [userLoading]);
+  }, [userLoading, profileLoading, !!profileData]);
 
   useEffect(() => {
     if (!userLoading && !user) router.push('/');
@@ -193,7 +197,10 @@ export default function Dashboard() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black space-y-8 p-6">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">Establishing Identity Handshake...</p>
+        <div className="text-center space-y-2">
+          <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">Establishing Identity Handshake...</p>
+          <p className="text-[8px] text-muted-foreground/40 font-bold uppercase tracking-widest">Awaiting Institutional Verification</p>
+        </div>
       </div>
     );
   }
