@@ -59,6 +59,13 @@ export default function Dashboard() {
       const snap = await getDoc(userRef);
       
       if (snap.exists()) {
+        const data = snap.data() as User;
+        // Ensure role is correctly set in the registry
+        if (!data.role) {
+          const PRIMARY_ADMIN_EMAIL = 'darsuhail2055@gmail.com';
+          const isPrimaryAdmin = user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
+          await updateDoc(userRef, { role: isPrimaryAdmin ? 'PRIMARY_ADMIN' : 'STUDENT' });
+        }
         setRetryCount(prev => prev + 1);
         if (isManual) toast({ title: "Registry Synced", description: "Identity verified successfully." });
       } else {

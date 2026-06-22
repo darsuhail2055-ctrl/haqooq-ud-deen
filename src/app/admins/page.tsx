@@ -8,13 +8,15 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { 
   Search, ShieldCheck, UserCog, Power, PowerOff, Trash2, 
-  ShieldAlert, User as UserIcon, KeyRound, Clock, Shield
+  ShieldAlert, User as UserIcon, KeyRound, Clock, Shield,
+  Users, UserCheck, Heart, GraduationCap
 } from 'lucide-react';
 import { collection, doc, updateDoc, writeBatch, query, orderBy, limit, setDoc } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { User, AuditLog, UserStatus } from '@/lib/types';
+import { User, AuditLog, UserStatus, Role } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -22,6 +24,7 @@ import { FirestorePermissionError } from '@/firebase/errors';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { Loader2 } from 'lucide-react';
 
 export default function AdminsPage() {
   const { user: authUser, loading: authLoading } = useUser();
@@ -30,6 +33,7 @@ export default function AdminsPage() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [activeRoleTab, setActiveRoleTab] = useState<string>('ALL');
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !authUser) return null;
@@ -152,10 +156,14 @@ export default function AdminsPage() {
     );
   }
 
-  const filteredUsers = (users || []).filter(u => 
-    u.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    u.email?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredUsers = (users || []).filter(u => {
+    const matchesSearch = u.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          u.email?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    if (activeRoleTab === 'ALL') return matchesSearch;
+    if (activeRoleTab === 'STAFF') return matchesSearch && (u.role === 'PRIMARY_ADMIN' || u.role === 'SUB_ADMIN' || u.role === 'TEACHER');
+    return matchesSearch && u.role === activeRoleTab;
+  });
 
   return (
     <DashboardLayout user={profile as User}>
@@ -176,164 +184,186 @@ export default function AdminsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-8">
-            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
-              <CardHeader className="p-8 border-b border-white/5 bg-white/2">
-                <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-3">
-                  <UserCog className="text-primary" /> Institutional Registry
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                {usersLoading ? (
-                  <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={48} /></div>
-                ) : (
-                  <div className="divide-y divide-white/5">
-                    {filteredUsers.map((u) => (
-                      <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-8 gap-8 hover:bg-white/5 transition-all group">
-                        <div className="flex items-center gap-6">
-                          <div className="w-16 h-16 rounded-3xl bg-primary/5 flex items-center justify-center text-primary border border-primary/10 relative overflow-hidden group-hover:scale-105 transition-all">
-                            {u.avatar ? (
-                              <img src={u.avatar} className="w-full h-full object-cover" alt="" />
-                            ) : (
-                              <UserIcon size={32} />
-                            )}
-                            {u.status === 'Inactive' && (
-                              <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                                <PowerOff size={24} className="text-primary" />
-                              </div>
-                            )}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-3 mb-1.5">
-                              <p className="font-black text-white uppercase italic text-lg leading-none">{u.name}</p>
-                              <Badge variant={u.role === 'PRIMARY_ADMIN' ? 'default' : 'outline'} className="text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-xl">
-                                {u.role?.replace('_', ' ')}
-                              </Badge>
-                            </div>
-                            <p className="text-[11px] text-muted-foreground font-bold tracking-widest uppercase opacity-60">{u.email}</p>
-                          </div>
-                        </div>
+        <Tabs defaultValue="ALL" onValueChange={setActiveRoleTab} className="w-full">
+          <TabsList className="bg-white/5 border border-white/10 p-1 h-14 rounded-2xl w-full sm:w-auto overflow-x-auto">
+            <TabsTrigger value="ALL" className="rounded-xl px-6 font-black uppercase text-[10px] tracking-widest gap-2">
+              <Users size={14} /> All
+            </TabsTrigger>
+            <TabsTrigger value="STAFF" className="rounded-xl px-6 font-black uppercase text-[10px] tracking-widest gap-2">
+              <ShieldCheck size={14} /> Staff
+            </TabsTrigger>
+            <TabsTrigger value="STUDENT" className="rounded-xl px-6 font-black uppercase text-[10px] tracking-widest gap-2">
+              <GraduationCap size={14} /> Students
+            </TabsTrigger>
+            <TabsTrigger value="PARENT" className="rounded-xl px-6 font-black uppercase text-[10px] tracking-widest gap-2">
+              <Heart size={14} /> Parents
+            </TabsTrigger>
+          </TabsList>
 
-                        <div className="flex flex-wrap items-center gap-3">
-                          {u.id !== authUser?.uid ? (
-                            <>
-                              <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                  <Button 
-                                    size="sm" 
-                                    variant="outline" 
-                                    className="h-11 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 text-white hover:bg-primary"
-                                    disabled={updatingId === u.id}
-                                  >
-                                    <KeyRound size={16} />
-                                    Security Recovery
-                                  </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Security Authorization</AlertDialogTitle>
-                                    <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3">
-                                      Dispatch a password recovery link to <strong>{u.email}</strong>? All institutional recovery actions are permanently logged.
-                                    </AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter className="gap-3 mt-8">
-                                    <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => handleTriggerReset(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Authorize Dispatch</AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
-
-                              <Button 
-                                size="sm" 
-                                variant={u.status === 'Inactive' ? 'default' : 'outline'} 
-                                onClick={() => handleUpdateStatus(u)}
-                                disabled={updatingId === u.id}
-                                className={cn(
-                                  "h-11 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 transition-all",
-                                  u.status === 'Inactive' ? "bg-primary text-white shadow-lg shadow-primary/20" : "bg-white/5 border-white/10 text-white hover:bg-white/10"
-                                )}
-                              >
-                                {u.status === 'Inactive' ? <Power size={16} /> : <PowerOff size={16} />}
-                                {u.status === 'Inactive' ? 'Activate' : 'Suspend'}
-                              </Button>
-
-                              <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                  <Button size="sm" variant="destructive" disabled={updatingId === u.id} className="h-11 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 shadow-lg shadow-primary/20">
-                                    <Trash2 size={16} />
-                                    Purge
-                                  </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter text-primary">Permanent Purge</AlertDialogTitle>
-                                    <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3 leading-relaxed">
-                                      Permanently erase <strong>{u.name}</strong> from the institutional registry? All academic and attendance history will be lost.
-                                    </AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter className="gap-3 mt-8">
-                                    <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => handleDeleteUser(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Confirm Purge</AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
-                            </>
-                          ) : (
-                            <Badge className="bg-green-600 px-6 py-2.5 font-black uppercase text-[10px] tracking-widest rounded-2xl shadow-lg shadow-green-600/20 italic">Active Session</Badge>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="space-y-8">
-            <Card className="border-white/5 bg-zinc-950/60 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5 shadow-2xl">
-              <CardHeader className="p-8 border-b border-white/5">
-                <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-3">
-                  <Clock className="text-primary" /> Audit Log
-                </CardTitle>
-                <CardDescription className="text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground opacity-60">Permanent Event Registry</CardDescription>
-              </CardHeader>
-              <CardContent className="p-0">
-                <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
-                  {logs && logs.length > 0 ? (
-                    <div className="divide-y divide-white/5">
-                      {logs.map((log) => (
-                        <div key={log.id} className="p-6 hover:bg-white/5 transition-colors">
-                          <p className="text-[10px] font-black text-primary uppercase tracking-[0.15em] mb-1.5">{log.action}</p>
-                          <div className="flex flex-col gap-1">
-                            <p className="text-[9px] font-bold text-white uppercase opacity-90">Actor: <span className="text-muted-foreground italic">{log.actorName}</span></p>
-                            <p className="text-[9px] font-bold text-white uppercase opacity-90">Target: <span className="text-muted-foreground italic">{log.targetEmail}</span></p>
-                            <p className="text-[8px] font-black text-white/30 uppercase mt-2 tracking-widest">{format(new Date(log.timestamp), 'MMM d, HH:mm:ss')}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
+            <div className="lg:col-span-2 space-y-8">
+              <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
+                <CardHeader className="p-8 border-b border-white/5 bg-white/2">
+                  <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-3">
+                    <UserCog className="text-primary" /> Institutional Registry
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {usersLoading ? (
+                    <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={48} /></div>
                   ) : (
-                    <div className="py-24 text-center">
-                      <Shield size={48} className="mx-auto text-white/5 mb-4" />
-                      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20">No Security Events</p>
+                    <div className="divide-y divide-white/5">
+                      {filteredUsers.length > 0 ? filteredUsers.map((u) => (
+                        <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-8 gap-8 hover:bg-white/5 transition-all group">
+                          <div className="flex items-center gap-6">
+                            <div className="w-16 h-16 rounded-3xl bg-primary/5 flex items-center justify-center text-primary border border-primary/10 relative overflow-hidden group-hover:scale-105 transition-all">
+                              {u.avatar ? (
+                                <img src={u.avatar} className="w-full h-full object-cover" alt="" />
+                              ) : (
+                                <UserIcon size={32} />
+                              )}
+                              {u.status === 'Inactive' && (
+                                <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                                  <PowerOff size={24} className="text-primary" />
+                                </div>
+                              )}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-3 mb-1.5">
+                                <p className="font-black text-white uppercase italic text-lg leading-none">{u.name}</p>
+                                <Badge variant={u.role === 'PRIMARY_ADMIN' ? 'default' : 'outline'} className="text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-xl">
+                                  {u.role?.replace('_', ' ')}
+                                </Badge>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground font-bold tracking-widest uppercase opacity-60">{u.email}</p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3">
+                            {u.id !== authUser?.uid ? (
+                              <>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <Button 
+                                      size="sm" 
+                                      variant="outline" 
+                                      className="h-11 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 text-white hover:bg-primary"
+                                      disabled={updatingId === u.id}
+                                    >
+                                      <KeyRound size={16} />
+                                      Security Recovery
+                                    </Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Security Authorization</AlertDialogTitle>
+                                      <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3">
+                                        Dispatch a password recovery link to <strong>{u.email}</strong>? All institutional recovery actions are permanently logged.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter className="gap-3 mt-8">
+                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
+                                      <AlertDialogAction onClick={() => handleTriggerReset(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Authorize Dispatch</AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+
+                                <Button 
+                                  size="sm" 
+                                  variant={u.status === 'Inactive' ? 'default' : 'outline'} 
+                                  onClick={() => handleUpdateStatus(u)}
+                                  disabled={updatingId === u.id}
+                                  className={cn(
+                                    "h-11 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 transition-all",
+                                    u.status === 'Inactive' ? "bg-primary text-white shadow-lg shadow-primary/20" : "bg-white/5 border-white/10 text-white hover:bg-white/10"
+                                  )}
+                                >
+                                  {u.status === 'Inactive' ? <Power size={16} /> : <PowerOff size={16} />}
+                                  {u.status === 'Inactive' ? 'Activate' : 'Suspend'}
+                                </Button>
+
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <Button size="sm" variant="destructive" disabled={updatingId === u.id} className="h-11 rounded-2xl font-black uppercase text-[10px] tracking-widest gap-2 shadow-lg shadow-primary/20">
+                                      <Trash2 size={16} />
+                                      Purge
+                                    </Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle className="text-2xl font-black uppercase italic tracking-tighter text-primary">Permanent Purge</AlertDialogTitle>
+                                      <AlertDialogDescription className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest mt-3 leading-relaxed">
+                                        Permanently erase <strong>{u.name}</strong> from the institutional registry? All academic and attendance history will be lost.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter className="gap-3 mt-8">
+                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-2xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
+                                      <AlertDialogAction onClick={() => handleDeleteUser(u)} className="bg-primary hover:bg-primary/90 rounded-2xl font-black uppercase text-[10px] text-white h-12 px-8 shadow-lg shadow-primary/20">Confirm Purge</AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+                              </>
+                            ) : (
+                              <Badge className="bg-green-600 px-6 py-2.5 font-black uppercase text-[10px] tracking-widest rounded-2xl shadow-lg shadow-green-600/20 italic">Active Session</Badge>
+                            )}
+                          </div>
+                        </div>
+                      )) : (
+                        <div className="py-24 text-center">
+                          <Users size={48} className="mx-auto text-white/5 mb-4" />
+                          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20">No matching identities found</p>
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
 
-            <Card className="border-none bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl shadow-primary/20 overflow-hidden relative group">
-              <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
-              <ShieldAlert size={48} className="mb-6 opacity-40" />
-              <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">High Authority</h3>
-              <p className="text-[10px] font-bold uppercase tracking-[0.1em] opacity-80 leading-relaxed">
-                Administrative actions are permanent and recorded in the institutional ledger. Exercise high discretion.
-              </p>
-            </Card>
+            <div className="space-y-8">
+              <Card className="border-white/5 bg-zinc-950/60 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5 shadow-2xl">
+                <CardHeader className="p-8 border-b border-white/5">
+                  <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-3">
+                    <Clock className="text-primary" /> Audit Log
+                  </CardTitle>
+                  <CardDescription className="text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground opacity-60">Permanent Event Registry</CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
+                    {logs && logs.length > 0 ? (
+                      <div className="divide-y divide-white/5">
+                        {logs.map((log) => (
+                          <div key={log.id} className="p-6 hover:bg-white/5 transition-colors">
+                            <p className="text-[10px] font-black text-primary uppercase tracking-[0.15em] mb-1.5">{log.action}</p>
+                            <div className="flex flex-col gap-1">
+                              <p className="text-[9px] font-bold text-white uppercase opacity-90">Actor: <span className="text-muted-foreground italic">{log.actorName}</span></p>
+                              <p className="text-[9px] font-bold text-white uppercase opacity-90">Target: <span className="text-muted-foreground italic">{log.targetEmail}</span></p>
+                              <p className="text-[8px] font-black text-white/30 uppercase mt-2 tracking-widest">{format(new Date(log.timestamp), 'MMM d, HH:mm:ss')}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="py-24 text-center">
+                        <Shield size={48} className="mx-auto text-white/5 mb-4" />
+                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20">No Security Events</p>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-none bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl shadow-primary/20 overflow-hidden relative group">
+                <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
+                <ShieldAlert size={48} className="mb-6 opacity-40" />
+                <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">High Authority</h3>
+                <p className="text-[10px] font-bold uppercase tracking-[0.1em] opacity-80 leading-relaxed">
+                  Administrative actions are permanent and recorded in the institutional ledger. Exercise high discretion.
+                </p>
+              </Card>
+            </div>
           </div>
-        </div>
+        </Tabs>
       </div>
     </DashboardLayout>
   );
