@@ -40,9 +40,12 @@
       "properties": {
         "id": { "type": "string" },
         "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
         "month": { "type": "string" },
+        "amountExpected": { "type": "number" },
         "amountPaid": { "type": "number" },
-        "status": { "type": "string", "enum": ["Paid", "Unpaid", "Partial"] }
+        "status": { "type": "string", "enum": ["Paid", "Unpaid", "Partial"] },
+        "datePaid": { "type": "string" }
       },
       "required": ["studentId", "month", "status"]
     }
