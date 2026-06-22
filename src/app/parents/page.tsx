@@ -3,10 +3,10 @@
 import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, Plus, MoreVertical, Edit2, Trash2, Mail, Phone, User as UserIcon, Loader2, AlertTriangle, ShieldCheck, AlertCircle, RefreshCw } from 'lucide-react';
+import { Search, Plus, MoreVertical, Edit2, Trash2, Mail, Phone, User as UserIcon, Loader2, AlertCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -141,7 +141,7 @@ export default function ParentsPage() {
         createAuditLog("Parent Purged", parent.id, parent.email || 'N/A');
         toast({ title: "Guardian Record Erased", description: "Registry purged." });
       })
-      .catch((err: any) => {
+      .catch(() => {
         errorEmitter.emit('permission-error', new FirestorePermissionError({
           path: `/parents/${parent.id}`, operation: 'delete',
         }));
@@ -235,10 +235,14 @@ export default function ParentsPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="bg-zinc-900 border-white/10 text-white rounded-2xl p-2 min-w-[160px] shadow-2xl">
-                            <DropdownMenuItem className="gap-3 font-black uppercase text-[10px] h-10 rounded-xl" onClick={() => handleOpenDialog(parent)}><Edit2 size={16} className="text-primary" /> Update Profile</DropdownMenuItem>
+                            <DropdownMenuItem className="gap-3 font-black uppercase text-[10px] h-10 rounded-xl" onClick={() => handleOpenDialog(parent)}>
+                              <Edit2 size={16} className="text-primary" /> Update Profile
+                            </DropdownMenuItem>
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
-                                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-3 text-primary font-black uppercase text-[10px] h-10 rounded-xl hover:bg-primary/10"><Trash2 size={16} /> Purge Record</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-3 text-primary font-black uppercase text-[10px] h-10 rounded-xl hover:bg-primary/10">
+                                  <Trash2 size={16} /> Purge Record
+                                </DropdownMenuItem>
                               </AlertDialogTrigger>
                               <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
                                 <AlertDialogHeader>
@@ -272,8 +276,7 @@ export default function ParentsPage() {
                     </div>
                   </CardContent>
                 </Card>
-              ))}
-              {filteredParents.length === 0 && !loadingParents && (
+              )) : (
                 <div className="col-span-full text-center py-32 bg-white/2 rounded-[3rem] border-2 border-dashed border-white/5">
                   <UserIcon className="text-white/5 mx-auto mb-6" size={80} />
                   <h3 className="font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No guardians registered</h3>
