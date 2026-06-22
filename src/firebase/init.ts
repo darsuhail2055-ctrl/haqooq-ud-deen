@@ -3,6 +3,7 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getFirestore, Firestore, initializeFirestore } from 'firebase/firestore';
 import { getAuth, Auth } from 'firebase/auth';
+import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { firebaseConfig } from './config';
 
 /**
@@ -12,17 +13,18 @@ import { firebaseConfig } from './config';
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
   firestore: Firestore | null; 
-  auth: Auth | null 
+  auth: Auth | null;
+  storage: FirebaseStorage | null;
 } {
   // SSR Guard: Ensure Firebase client services only initialize in the browser.
   if (typeof window === 'undefined') {
-    return { firebaseApp: null, firestore: null, auth: null };
+    return { firebaseApp: null, firestore: null, auth: null, storage: null };
   }
 
   const isConfigValid = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
   if (!isConfigValid) {
-    return { firebaseApp: null, firestore: null, auth: null };
+    return { firebaseApp: null, firestore: null, auth: null, storage: null };
   }
 
   try {
@@ -41,9 +43,10 @@ export function initializeFirebase(): {
     }
 
     const auth = getAuth(firebaseApp);
+    const storage = getStorage(firebaseApp);
 
-    return { firebaseApp, firestore, auth };
+    return { firebaseApp, firestore, auth, storage };
   } catch (error) {
-    return { firebaseApp: null, firestore: null, auth: null };
+    return { firebaseApp: null, firestore: null, auth: null, storage: null };
   }
 }

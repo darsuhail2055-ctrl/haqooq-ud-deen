@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Search, Plus, MoreVertical, Edit2, Trash2, Mail, Phone, User as UserIcon, Loader2, AlertCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { collection, doc, setDoc, writeBatch } from 'firebase/firestore';
@@ -83,6 +83,7 @@ export default function ParentsPage() {
     email: '',
     phone: '',
     studentIds: [],
+    avatar: '',
   });
 
   const handleOpenDialog = (parent?: Parent) => {
@@ -92,7 +93,7 @@ export default function ParentsPage() {
       setFormData(parent);
     } else {
       setEditingParent(null);
-      setFormData({ name: '', email: '', phone: '', studentIds: [] });
+      setFormData({ name: '', email: '', phone: '', studentIds: [], avatar: '' });
     }
     setIsDialogOpen(true);
   };
@@ -207,12 +208,13 @@ export default function ParentsPage() {
                   <CardContent className="p-8">
                     <div className="flex items-start justify-between">
                       <div className="flex gap-6">
-                        <div className="w-16 h-16 rounded-3xl bg-primary/5 border border-primary/10 flex items-center justify-center text-primary group-hover:scale-105 transition-transform overflow-hidden shadow-inner">
-                          <Avatar className="w-full h-full rounded-none">
-                            <AvatarImage src={parent.avatar || 'https://picsum.photos/seed/parent-hq/150/150'} data-ai-hint="parent profile" />
-                            <AvatarFallback className="bg-primary/5 text-primary font-black uppercase italic"><UserIcon size={24} /></AvatarFallback>
-                          </Avatar>
-                        </div>
+                        <UserAvatar 
+                          src={parent.avatar} 
+                          name={parent.name} 
+                          role="PARENT" 
+                          size="lg" 
+                          className="group-hover:scale-105 transition-transform"
+                        />
                         <div className="space-y-2">
                           <h3 className="font-black text-white uppercase italic text-base leading-none">{parent.name}</h3>
                           <div className="flex flex-col gap-2 mt-4">
@@ -304,6 +306,10 @@ export default function ParentsPage() {
             <div className="grid gap-2">
               <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Contact Registry</Label>
               <Input value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white uppercase" />
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Avatar Image URL</Label>
+              <Input value={formData.avatar} onChange={(e) => setFormData({...formData, avatar: e.target.value})} className="h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white" placeholder="https://..." />
             </div>
           </div>
           <DialogFooter className="gap-3">

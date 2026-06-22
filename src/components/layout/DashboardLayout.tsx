@@ -1,34 +1,22 @@
 'use client';
 
 import { AppSidebar, MobileNav } from './Navbar';
-import { User, Notice, Role } from '@/lib/types';
-import { Bell, Search, UserCircle, Loader2 } from 'lucide-react';
+import { User, Notice } from '@/lib/types';
+import { Bell, Search, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { UserAvatar } from '@/components/ui/user-avatar';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
   user: User;
 }
 
-const getDefaultAvatar = (role: Role, gender?: string | null) => {
-  if (role === 'STUDENT') {
-    return gender === 'Female' 
-      ? 'https://picsum.photos/seed/student-girl-hq/200/200' 
-      : 'https://picsum.photos/seed/student-boy-hq/200/200';
-  }
-  if (role === 'TEACHER') return 'https://picsum.photos/seed/teacher-hq/200/200';
-  if (role === 'PARENT') return 'https://picsum.photos/seed/parent-hq/200/200';
-  return 'https://picsum.photos/seed/admin-hq/200/200';
-};
-
 function Header({ user, notificationCount }: { user: User; notificationCount: number }) {
-  const avatarUrl = user?.avatar || getDefaultAvatar(user?.role, user?.gender);
-
   return (
     <header className="sticky top-0 z-40 bg-background/60 backdrop-blur-2xl border-b border-white/5 h-20 flex items-center justify-between px-4 md:px-12 selection:bg-primary/30">
       <div className="flex items-center gap-4">
@@ -77,17 +65,14 @@ function Header({ user, notificationCount }: { user: User; notificationCount: nu
               {user?.role?.replace('_', ' ')}
             </p>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-white/5 flex items-center justify-center overflow-hidden border border-white/10 shadow-2xl transition-transform hover:scale-105 active:scale-95 group">
-            <img 
-              src={avatarUrl} 
-              alt={user?.name} 
-              className="w-full h-full object-cover" 
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = getDefaultAvatar(user?.role, user?.gender);
-              }}
-              data-ai-hint="professional profile"
-            />
-          </div>
+          <UserAvatar 
+            src={user?.avatar} 
+            name={user?.name} 
+            role={user?.role} 
+            gender={user?.gender} 
+            size="md"
+            className="group-hover:scale-105 active:scale-95 transition-transform"
+          />
         </Link>
       </div>
     </header>

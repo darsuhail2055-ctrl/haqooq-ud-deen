@@ -1,4 +1,3 @@
-
 'use client';
 
 /**
@@ -15,7 +14,8 @@ export {
   useFirebase, 
   useFirebaseApp, 
   useFirestore, 
-  useAuth 
+  useAuth,
+  useStorage
 } from './provider';
 export { FirebaseClientProvider } from './client-provider';
 export { useCollection } from './firestore/use-collection';

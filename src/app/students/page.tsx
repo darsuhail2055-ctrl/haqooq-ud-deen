@@ -7,14 +7,14 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Search, Plus, MoreVertical, Edit2, Trash2, Loader2, BookOpen, Link as LinkIcon, Users, AlertCircle, RefreshCw } from 'lucide-react';
+import { Search, Plus, MoreVertical, Edit2, Trash2, Loader2, BookOpen, Link as LinkIcon, AlertCircle, RefreshCw } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { collection, doc, setDoc, deleteDoc, updateDoc, arrayUnion, writeBatch } from 'firebase/firestore';
+import { collection, doc, setDoc, arrayUnion, writeBatch } from 'firebase/firestore';
 import { Student, User, Parent, Gender, AuditLog } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -161,6 +161,12 @@ export default function StudentsPage() {
       .finally(() => setSaving(false));
   };
 
+  const handleOpenLinkDialog = (student: Student) => {
+    setLinkingStudent(student);
+    setSelectedParentId(student.parentId || '');
+    setIsLinkDialogOpen(true);
+  };
+
   const handleLinkParent = () => {
     if (!db || !linkingStudent || !selectedParentId) return;
     setSaving(true);
@@ -256,15 +262,14 @@ export default function StudentsPage() {
                 <CardContent className="p-8">
                   <div className="flex justify-between items-start">
                     <div className="flex gap-6">
-                      <div className="w-16 h-16 rounded-3xl bg-primary/5 border border-primary/10 overflow-hidden shadow-inner group-hover:scale-105 transition-transform">
-                        <Avatar className="w-full h-full rounded-none">
-                          <AvatarImage 
-                            src={student.avatar || (student.gender === 'Female' ? 'https://picsum.photos/seed/student-girl-hq/150/150' : 'https://picsum.photos/seed/student-boy-hq/150/150')} 
-                            data-ai-hint="student profile"
-                          />
-                          <AvatarFallback className="bg-primary/5 text-primary font-black uppercase text-xl">{student.name[0]}</AvatarFallback>
-                        </Avatar>
-                      </div>
+                      <UserAvatar 
+                        src={student.avatar} 
+                        name={student.name} 
+                        role="STUDENT" 
+                        gender={student.gender} 
+                        size="lg" 
+                        className="group-hover:scale-105 transition-transform"
+                      />
                       <div>
                         <p className="font-black text-white uppercase italic text-lg leading-none mb-2">{student.name}</p>
                         <div className="flex flex-col text-[10px] text-muted-foreground gap-2 font-black uppercase tracking-widest opacity-70">
@@ -359,6 +364,10 @@ export default function StudentsPage() {
                 <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Class / Grade</Label>
                 <Input value={formData.className} onChange={e => setFormData({...formData, className: e.target.value})} className="h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white uppercase" />
               </div>
+            </div>
+            <div className="grid gap-2">
+              <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Avatar Image URL</Label>
+              <Input value={formData.avatar} onChange={e => setFormData({...formData, avatar: e.target.value})} className="h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white" placeholder="https://..." />
             </div>
           </div>
           <DialogFooter className="gap-3">
