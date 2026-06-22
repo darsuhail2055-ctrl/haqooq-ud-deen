@@ -179,19 +179,19 @@ export default function Dashboard() {
 
   return (
     <DashboardLayout user={profileData as User}>
-      <div className="space-y-12 pb-12">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+      <div className="space-y-10 pb-12">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div className="space-y-1">
-            <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Cockpit</h1>
+            <h1 className="text-3xl md:text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Cockpit</h1>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">REAL-TIME REGISTRY MONITORING</p>
           </div>
         </div>
 
-        <section className="space-y-8">
-          <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
+        <section className="space-y-6">
+          <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
             <Activity className="text-primary" /> Daily Presence Logs
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
             <StatCard title="Total Students" value={attendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" />
             <StatCard title="Present Today" value={attendanceStats.present.toString()} label="Daily Presence" icon={<ShieldCheck />} color="bg-green-600/10 border-green-600/20 shadow-green-600/5" iconColor="text-green-500" />
             <StatCard title="Absent Today" value={attendanceStats.absent.toString()} label="Missing Units" icon={<ShieldAlert />} color="bg-primary/10 border-primary/20 shadow-primary/5" iconColor="text-primary" />
@@ -200,11 +200,11 @@ export default function Dashboard() {
         </section>
 
         {isHeadAdmin && (
-          <section className="space-y-8">
-            <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
+          <section className="space-y-6">
+            <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
               <ShieldCheck className="text-primary" /> Population Audit
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-8">
               <StatCard title="Head Admin" value={roleStats.admins.toString()} label="Authority" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
               <StatCard title="Staff Teachers" value={roleStats.teachers.toString()} label="Instructional" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-blue-500" />
               <StatCard title="Active Scholars" value={roleStats.students.toString()} label="Enrollment" icon={<GraduationCap />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
@@ -214,11 +214,11 @@ export default function Dashboard() {
           </section>
         )}
 
-        <section className="space-y-8">
-          <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
+        <section className="space-y-6">
+          <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
             <Wallet className="text-primary" /> Financial Registry {format(new Date(), 'MMMM')}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-8">
             <StatCard title="Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary text-white shadow-xl shadow-primary/20" />
             <StatCard title="Pending" value={`₹${feeStats.pending}`} label="Actual Pending" icon={<Wallet />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
             <StatCard title="Paid Units" value={feeStats.paid.toString()} label="Compliance" icon={<ShieldCheck />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
@@ -233,17 +233,17 @@ export default function Dashboard() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2.5rem] overflow-hidden transition-all hover:scale-[1.02] active:scale-95 duration-300", color)}>
-      <CardContent className="p-10">
-        <div className="flex justify-between items-start mb-8">
-          <div className={cn("p-4 rounded-2xl bg-white/5", iconColor || "text-white shadow-inner")}>
+    <Card className={cn("rounded-[2rem] md:rounded-[2.5rem] overflow-hidden transition-all hover:scale-[1.02] active:scale-95 duration-300", color)}>
+      <CardContent className="p-6 md:p-10">
+        <div className="flex justify-between items-start mb-6 md:mb-8">
+          <div className={cn("p-3 md:p-4 rounded-xl md:rounded-2xl bg-white/5", iconColor || "text-white shadow-inner")}>
             {icon}
           </div>
-          <p className="text-[9px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
+          <p className="text-[8px] md:text-[9px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
         </div>
-        <div className="space-y-2">
-          <p className="text-[10px] font-black uppercase tracking-widest opacity-70">{title}</p>
-          <p className="text-4xl font-black italic tracking-tighter leading-none">{value}</p>
+        <div className="space-y-1 md:space-y-2">
+          <p className="text-[9px] md:text-[10px] font-black uppercase tracking-widest opacity-70">{title}</p>
+          <p className="text-3xl md:text-4xl font-black italic tracking-tighter leading-none">{value}</p>
         </div>
       </CardContent>
     </Card>

@@ -1,4 +1,3 @@
-
 'use client';
 
 import { AppSidebar, MobileNav } from './Navbar';
@@ -31,10 +30,10 @@ function Header({ user, notificationCount }: { user: User; notificationCount: nu
   const avatarUrl = user?.avatar || getDefaultAvatar(user?.role, user?.gender);
 
   return (
-    <header className="sticky top-0 z-40 bg-background/60 backdrop-blur-2xl border-b border-white/5 h-20 flex items-center justify-between px-6 md:px-12 selection:bg-primary/30">
-      <div className="flex items-center gap-6">
-        <SidebarTrigger className="md:flex hidden text-white hover:bg-white/10 rounded-xl" />
-        <div className="flex-1 max-w-md hidden sm:block">
+    <header className="sticky top-0 z-40 bg-background/60 backdrop-blur-2xl border-b border-white/5 h-20 flex items-center justify-between px-4 md:px-12 selection:bg-primary/30">
+      <div className="flex items-center gap-4">
+        <SidebarTrigger className="text-white hover:bg-white/10 rounded-xl" />
+        <div className="flex-1 max-w-md hidden lg:block">
           <div className="relative group">
             <Search
               className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors"
@@ -48,37 +47,37 @@ function Header({ user, notificationCount }: { user: User; notificationCount: nu
         </div>
       </div>
 
-      <div className="flex items-center gap-4 md:gap-8">
+      <div className="flex items-center gap-2 md:gap-8">
         <Link href="/notices">
           <Button
             variant="ghost"
             size="icon"
-            className="relative hover:bg-primary/10 transition-all rounded-2xl h-12 w-12 group"
+            className="relative hover:bg-primary/10 transition-all rounded-2xl h-11 w-11 group"
           >
-            <Bell size={22} className="text-muted-foreground group-hover:text-primary transition-colors" />
+            <Bell size={20} className="text-muted-foreground group-hover:text-primary transition-colors" />
             {notificationCount > 0 && (
-              <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-[10px] text-white rounded-full border-2 border-background flex items-center justify-center font-black animate-in zoom-in shadow-lg shadow-primary/40">
+              <span className="absolute top-1 right-1 w-5 h-5 bg-primary text-[10px] text-white rounded-full border-2 border-background flex items-center justify-center font-black animate-in zoom-in shadow-lg shadow-primary/40">
                 {notificationCount > 9 ? '9+' : notificationCount}
               </span>
             )}
           </Button>
         </Link>
 
-        <div className="h-10 w-px bg-white/10 mx-2 hidden sm:block"></div>
+        <div className="h-8 w-px bg-white/10 mx-1 hidden sm:block"></div>
 
         <Link
           href="/profile"
-          className="flex items-center gap-4 hover:bg-white/5 p-2 rounded-2xl transition-all border border-transparent hover:border-white/10"
+          className="flex items-center gap-3 hover:bg-white/5 p-1.5 rounded-2xl transition-all border border-transparent hover:border-white/10"
         >
           <div className="text-right hidden sm:block">
-            <p className="text-sm font-black leading-none tracking-tight text-white uppercase italic">
+            <p className="text-xs font-black leading-none tracking-tight text-white uppercase italic">
               {user?.name?.split(' ')[0] || 'Member'}
             </p>
-            <p className="text-[9px] text-primary mt-1.5 uppercase tracking-widest font-black opacity-90">
+            <p className="text-[8px] text-primary mt-1 uppercase tracking-widest font-black opacity-90">
               {user?.role?.replace('_', ' ')}
             </p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-white/5 flex items-center justify-center overflow-hidden border border-white/10 shadow-2xl transition-transform hover:scale-105 active:scale-95 group">
+          <div className="w-10 h-10 rounded-2xl bg-white/5 flex items-center justify-center overflow-hidden border border-white/10 shadow-2xl transition-transform hover:scale-105 active:scale-95 group">
             <img 
               src={avatarUrl} 
               alt={user?.name} 
@@ -122,7 +121,7 @@ export function DashboardLayout({ children, user }: DashboardLayoutProps) {
         <div className="flex-1 flex flex-col min-w-0">
           <Header user={user} notificationCount={notificationCount} />
           
-          <main className="p-6 md:p-12 flex-1 animate-in fade-in duration-700 slide-in-from-bottom-2 pb-28 md:pb-12 scroll-smooth">
+          <main className="p-4 md:p-12 flex-1 animate-in fade-in duration-700 slide-in-from-bottom-2 pb-28 md:pb-12 scroll-smooth">
             {children}
           </main>
           

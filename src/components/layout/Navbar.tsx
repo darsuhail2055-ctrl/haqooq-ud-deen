@@ -70,7 +70,7 @@ export function AppSidebar({ role }: { role: Role }) {
         <Logo size={40} showText={false} className="mx-auto" />
       </SidebarHeader>
 
-      <SidebarContent className="px-4 custom-scrollbar">
+      <SidebarContent className="px-4 custom-scrollbar overflow-y-auto">
         <SidebarMenu className="gap-2 pb-8">
           {filteredItems.map((item) => (
             <SidebarMenuItem key={item.href}>
@@ -163,7 +163,7 @@ export function MobileNav({ role }: { role: Role }) {
           </div>
           <span
             className={cn(
-              'text-[9px] font-black uppercase tracking-tight transition-colors',
+              'text-[9px] font-black uppercase tracking-tight transition-colors text-center',
               pathname === item.href ? 'text-primary' : 'text-muted-foreground'
             )}
           >
