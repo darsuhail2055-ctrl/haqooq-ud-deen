@@ -1,5 +1,5 @@
 
-export type Role = 'PRIMARY_ADMIN' | 'SUB_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT';
+export type Role = 'PRIMARY_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT';
 
 export type UserStatus = 'Active' | 'Inactive';
 
@@ -31,7 +31,6 @@ export interface Student {
   className: string;
   section: string;
   parentId?: string;
-  grades?: GradeRecord[];
   avatar?: string;
   gender: Gender;
 }
@@ -72,16 +71,22 @@ export interface Notice {
   audience: Role[] | 'ALL';
 }
 
-export interface Homework {
+export interface FeeStructure {
   id: string;
-  subject: string;
-  description: string;
-  dueDate: string;
   className: string;
+  amount: number;
+  description: string;
 }
 
-export interface GradeRecord {
-  subject: string;
-  grade: number;
-  comments?: string;
+export interface FeePayment {
+  id: string;
+  studentId: string;
+  studentName: string;
+  className: string;
+  month: string; // e.g., "2024-03"
+  amountExpected: number;
+  amountPaid: number;
+  status: 'Paid' | 'Unpaid' | 'Partial';
+  datePaid?: string;
+  updatedAt: string;
 }

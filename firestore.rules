@@ -14,15 +14,11 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && (getUserData().role == 'PRIMARY_ADMIN' || getUserData().role == 'SUB_ADMIN');
-    }
-
-    function isPrimaryAdmin() {
-      return isSignedIn() && getUserData().role == 'PRIMARY_ADMIN';
+      return isSignedIn() && (getUserData().role == 'PRIMARY_ADMIN');
     }
 
     function isStaff() {
-      return isSignedIn() && (getUserData().role == 'PRIMARY_ADMIN' || getUserData().role == 'SUB_ADMIN' || getUserData().role == 'TEACHER');
+      return isSignedIn() && (getUserData().role == 'PRIMARY_ADMIN' || getUserData().role == 'TEACHER');
     }
 
     function isOwner(userId) {
@@ -40,7 +36,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && isStaff();
       allow create: if isSignedIn(); 
       allow update: if (isSignedIn() && isOwner(userId)) || isAdmin();
-      allow delete: if isPrimaryAdmin() && userId != request.auth.uid;
+      allow delete: if isAdmin() && userId != request.auth.uid;
     }
 
     match /students/{studentId} {
@@ -48,14 +44,6 @@ service cloud.firestore {
       allow list: if isSignedIn() && isStaff();
       allow create: if isSignedIn();
       allow update: if (isSignedIn() && isOwner(studentId)) || isStaff();
-      allow delete: if isAdmin();
-    }
-
-    match /parents/{parentId} {
-      allow read: if isSignedIn() && (isStaff() || isOwner(parentId));
-      allow list: if isSignedIn() && isStaff();
-      allow create: if isSignedIn();
-      allow update: if (isSignedIn() && isOwner(parentId)) || isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -69,29 +57,28 @@ service cloud.firestore {
     }
 
     match /notices/{noticeId} {
-      allow read: if isSignedIn();
-      allow list: if isSignedIn();
-      allow write: if isStaff();
-    }
-
-    match /logs/{logId} {
-      allow read, list: if isPrimaryAdmin();
-      allow create: if isSignedIn(); // Allow any logged-in user to write to logs for audit purposes (e.g., login events)
-      allow update, delete: if false; // Logs are immutable
-    }
-
-    match /homework/{homeworkId} {
       allow read, list: if isSignedIn();
       allow write: if isStaff();
     }
 
-    match /grades/{gradeId} {
+    match /fees/{feeId} {
+      allow read, list: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /payments/{paymentId} {
       allow read: if isSignedIn() && (
         isStaff() || 
         (resource != null && (isOwner(resource.data.studentId) || isParentOf(resource.data.studentId)))
       );
-      allow list: if isSignedIn();
-      allow write: if isStaff();
+      allow list: if isSignedIn() && (isStaff() || getUserData().role == 'PARENT' || getUserData().role == 'STUDENT');
+      allow write: if isAdmin();
+    }
+
+    match /logs/{logId} {
+      allow read, list: if isAdmin();
+      allow create: if isSignedIn();
+      allow update, delete: if false;
     }
   }
 }

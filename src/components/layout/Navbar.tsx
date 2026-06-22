@@ -5,16 +5,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
-  BookOpen,
-  Calendar,
-  ClipboardCheck,
-  GraduationCap,
   LayoutDashboard,
   LogOut,
   Megaphone,
   Users,
   Heart,
   ShieldAlert,
+  ClipboardCheck,
+  CreditCard,
   Code2
 } from 'lucide-react';
 import { Role } from '@/lib/types';
@@ -41,14 +39,12 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: <LayoutDashboard size={18} />, roles: ['ALL'] },
-  { label: 'Students', href: '/students', icon: <Users size={18} />, roles: ['PRIMARY_ADMIN', 'SUB_ADMIN', 'TEACHER'] },
-  { label: 'Parents', href: '/parents', icon: <Heart size={18} />, roles: ['PRIMARY_ADMIN', 'SUB_ADMIN', 'TEACHER'] },
-  { label: 'Registry Admins', href: '/admins', icon: <ShieldAlert size={18} />, roles: ['PRIMARY_ADMIN'] },
+  { label: 'Students', href: '/students', icon: <Users size={18} />, roles: ['PRIMARY_ADMIN', 'TEACHER'] },
+  { label: 'Parents', href: '/parents', icon: <Heart size={18} />, roles: ['PRIMARY_ADMIN', 'TEACHER'] },
+  { label: 'Security Center', href: '/admins', icon: <ShieldAlert size={18} />, roles: ['PRIMARY_ADMIN'] },
   { label: 'Attendance', href: '/attendance', icon: <ClipboardCheck size={18} />, roles: ['ALL'] },
-  { label: 'Homework', href: '/homework', icon: <BookOpen size={18} />, roles: ['PRIMARY_ADMIN', 'SUB_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'] },
+  { label: 'Fees & Payments', href: '/fees', icon: <CreditCard size={18} />, roles: ['ALL'] },
   { label: 'Notices', href: '/notices', icon: <Megaphone size={18} />, roles: ['ALL'] },
-  { label: 'Academics', href: '/academics', icon: <GraduationCap size={18} />, roles: ['ALL'] },
-  { label: 'Timetable', href: '/timetable', icon: <Calendar size={18} />, roles: ['STUDENT', 'TEACHER', 'PRIMARY_ADMIN', 'SUB_ADMIN'] },
 ];
 
 export function AppSidebar({ role }: { role: Role }) {

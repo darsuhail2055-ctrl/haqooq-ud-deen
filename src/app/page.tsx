@@ -36,7 +36,6 @@ export default function LoginPage() {
   const [role, setRole] = useState<Role>('STUDENT');
   const [gender, setGender] = useState<Gender>('Male');
   const [phone, setPhone] = useState('');
-  const [subject, setSubject] = useState('');
   const [className, setClassName] = useState('');
   const [rollNumber, setRollNumber] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
@@ -114,11 +113,10 @@ export default function LoginPage() {
         id: firebaseUser.uid,
         name: name || 'Member',
         email: email.toLowerCase(),
-        role: finalRole,
+        role: finalRole as any,
         status: 'Active',
         gender: finalRole === 'STUDENT' ? (gender || 'Male') : null,
         phone: (finalRole === 'TEACHER' || finalRole === 'PARENT') ? (phone || null) : null,
-        subject: finalRole === 'TEACHER' ? (subject || null) : null,
         className: finalRole === 'STUDENT' ? (className || null) : null,
         rollNumber: finalRole === 'STUDENT' ? (rollNumber || null) : null,
         studentIds: linkedStudentIds,
@@ -277,7 +275,7 @@ export default function LoginPage() {
                   {role === 'TEACHER' && (
                     <div className="space-y-2">
                       <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Department / Subject</Label>
-                      <Input value={subject} onChange={(e) => setSubject(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold uppercase" />
+                      <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Contact Phone" required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold uppercase" />
                     </div>
                   )}
                 </div>
@@ -300,7 +298,7 @@ export default function LoginPage() {
            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic">ZAKIR HUSSAIN SHAH • DAR SUHAIL ASHRAF</p>
            <div className="flex items-center gap-3 text-primary/40">
              <Code2 size={16} />
-             <span className="text-[9px] font-black uppercase tracking-widest">Haqooq Ud Deen Suite v2.5</span>
+             <span className="text-[9px] font-black uppercase tracking-widest">Haqooq Ud Deen Suite v3.0</span>
            </div>
         </div>
       </div>

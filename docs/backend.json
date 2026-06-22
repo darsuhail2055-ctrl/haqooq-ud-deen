@@ -9,7 +9,7 @@
         "id": { "type": "string" },
         "name": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "role": { "type": "string", "enum": ["PRIMARY_ADMIN", "SUB_ADMIN", "TEACHER", "PARENT", "STUDENT"] },
+        "role": { "type": "string", "enum": ["PRIMARY_ADMIN", "TEACHER", "PARENT", "STUDENT"] },
         "status": { "type": "string", "enum": ["Active", "Inactive"], "default": "Active" },
         "avatar": { "type": "string" },
         "gender": { "type": "string", "enum": ["Male", "Female"] },
@@ -33,57 +33,18 @@
       },
       "required": ["id", "name", "rollNumber", "className", "section", "gender"]
     },
-    "Parent": {
-      "title": "Parent",
-      "description": "Parent specific records.",
+    "FeePayment": {
+      "title": "Fee Payment",
+      "description": "Financial record for monthly student fees.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "name": { "type": "string" },
-        "email": { "type": "string" },
-        "phone": { "type": "string" },
-        "studentIds": { "type": "array", "items": { "type": "string" } }
-      },
-      "required": ["id", "name", "email"]
-    },
-    "AuditLog": {
-      "title": "Audit Log",
-      "description": "Institutional security and management events.",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "actorId": { "type": "string" },
-        "actorName": { "type": "string" },
-        "targetId": { "type": "string" },
-        "targetEmail": { "type": "string" },
-        "action": { "type": "string" },
-        "timestamp": { "type": "string" }
-      },
-      "required": ["actorId", "action", "timestamp"]
-    },
-    "AttendanceRecord": {
-      "title": "Attendance Record",
-      "description": "Daily attendance for students.",
-      "type": "object",
-      "properties": {
         "studentId": { "type": "string" },
-        "date": { "type": "string" },
-        "status": { "type": "string", "enum": ["Present", "Absent", "Late"] }
+        "month": { "type": "string" },
+        "amountPaid": { "type": "number" },
+        "status": { "type": "string", "enum": ["Paid", "Unpaid", "Partial"] }
       },
-      "required": ["studentId", "date", "status"]
-    },
-    "Notice": {
-      "title": "Notice",
-      "description": "School announcements.",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "title": { "type": "string" },
-        "content": { "type": "string" },
-        "date": { "type": "string" },
-        "audience": { "type": "string" }
-      },
-      "required": ["id", "title", "content", "date", "audience"]
+      "required": ["studentId", "month", "status"]
     }
   },
   "auth": {
@@ -98,14 +59,6 @@
       "schema": "Student",
       "description": "Student data."
     },
-    "/parents/{parentId}": {
-      "schema": "Parent",
-      "description": "Parent data."
-    },
-    "/logs/{logId}": {
-      "schema": "AuditLog",
-      "description": "Institutional security event registry."
-    },
     "/attendance/{recordId}": {
       "schema": "AttendanceRecord",
       "description": "Attendance history."
@@ -113,6 +66,14 @@
     "/notices/{noticeId}": {
       "schema": "Notice",
       "description": "Notice board."
+    },
+    "/fees/{feeId}": {
+      "schema": "FeeStructure",
+      "description": "Class-wise fee definitions."
+    },
+    "/payments/{paymentId}": {
+      "schema": "FeePayment",
+      "description": "Student fee payment records."
     }
   }
 }

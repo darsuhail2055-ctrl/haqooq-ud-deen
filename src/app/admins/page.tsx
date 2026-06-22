@@ -12,11 +12,11 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { 
   Search, ShieldCheck, UserCog, Power, PowerOff, Trash2, 
   ShieldAlert, User as UserIcon, KeyRound, Clock, Shield,
-  Users, UserCheck, Heart, GraduationCap
+  Users, GraduationCap, Heart
 } from 'lucide-react';
 import { collection, doc, updateDoc, writeBatch, query, orderBy, limit, setDoc } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { User, AuditLog, UserStatus, Role } from '@/lib/types';
+import { User, AuditLog, UserStatus } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -161,7 +161,7 @@ export default function AdminsPage() {
                           u.email?.toLowerCase().includes(searchTerm.toLowerCase());
     
     if (activeRoleTab === 'ALL') return matchesSearch;
-    if (activeRoleTab === 'STAFF') return matchesSearch && (u.role === 'PRIMARY_ADMIN' || u.role === 'SUB_ADMIN' || u.role === 'TEACHER');
+    if (activeRoleTab === 'STAFF') return matchesSearch && (u.role === 'PRIMARY_ADMIN' || u.role === 'TEACHER');
     return matchesSearch && u.role === activeRoleTab;
   });
 
@@ -170,7 +170,7 @@ export default function AdminsPage() {
       <div className="space-y-12">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
-            <h1 className="text-4xl font-black text-white tracking-tighter italic uppercase">Security Audit Center</h1>
+            <h1 className="text-4xl font-black text-white tracking-tighter italic uppercase">Security Center</h1>
             <p className="text-muted-foreground font-black uppercase text-[10px] tracking-widest mt-2">Institutional Oversight & Identity Control</p>
           </div>
           <div className="relative max-w-sm w-full">

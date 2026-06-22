@@ -11,12 +11,13 @@ import {
   Users, Calendar, GraduationCap, Loader2, 
   ShieldAlert, ClipboardCheck,
   Megaphone, Clock, Plus, RefreshCw,
-  Code2, ShieldCheck, LogOut, BookOpen
+  Code2, ShieldCheck, LogOut, CreditCard,
+  TrendingUp, Wallet
 } from 'lucide-react';
 import Link from 'next/link';
-import { collection, query, limit, orderBy, doc, where, setDoc, getDoc } from 'firebase/firestore';
+import { collection, query, limit, orderBy, doc, where, setDoc, getDoc, updateDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { User, Notice, Student, AttendanceRecord } from '@/lib/types';
+import { User, Notice, Student, AttendanceRecord, FeePayment } from '@/lib/types';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -60,7 +61,6 @@ export default function Dashboard() {
       
       if (snap.exists()) {
         const data = snap.data() as User;
-        // Ensure role is correctly set in the registry
         if (!data.role) {
           const PRIMARY_ADMIN_EMAIL = 'darsuhail2055@gmail.com';
           const isPrimaryAdmin = user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
@@ -123,7 +123,7 @@ export default function Dashboard() {
   }, [user, !!profileData]);
 
   const role = profileData?.role;
-  const isStaff = role === 'PRIMARY_ADMIN' || role === 'SUB_ADMIN' || role === 'TEACHER';
+  const isStaff = role === 'PRIMARY_ADMIN' || role === 'TEACHER';
   const isParent = role === 'PARENT';
   const isStudent = role === 'STUDENT';
 
@@ -146,6 +146,24 @@ export default function Dashboard() {
   const { data: children } = useCollection<Student>(childrenQuery);
 
   const activeId = isStudent ? user?.uid : activeChildId;
+
+  // Fee Stats
+  const paymentsQuery = useMemoFirebase(() => {
+    if (!db || !profileData) return null;
+    if (isStaff) return collection(db, 'payments');
+    if (isParent && profileData.studentIds?.length) return query(collection(db, 'payments'), where('studentId', 'in', profileData.studentIds));
+    if (isStudent) return query(collection(db, 'payments'), where('studentId', '==', user?.uid));
+    return null;
+  }, [db, !!profileData, isStaff, isParent, isStudent, user?.uid]);
+  const { data: payments } = useCollection<FeePayment>(paymentsQuery);
+
+  const feeStats = useMemo(() => {
+    if (!payments) return { collected: 0, pending: 0, count: 0 };
+    const collected = payments.reduce((acc, p) => acc + (p.amountPaid || 0), 0);
+    const pending = payments.reduce((acc, p) => acc + (p.status !== 'Paid' ? (p.amountExpected - p.amountPaid) : 0), 0);
+    return { collected, pending, count: payments.length };
+  }, [payments]);
+
   const attendanceQuery = useMemoFirebase(() => {
     if (!db || !activeId) return null;
     return query(collection(db, 'attendance'), where('studentId', '==', activeId));
@@ -205,17 +223,17 @@ export default function Dashboard() {
           <div className="flex gap-3">
             {isStaff && (
               <Button asChild className="bg-primary hover:bg-primary/90 rounded-xl h-12 font-black uppercase text-[10px] tracking-widest shadow-lg shadow-primary/20">
-                <Link href="/notices"><Plus className="mr-2" /> Dispatch Notice</Link>
+                <Link href="/fees"><Plus className="mr-2" /> Manage Fees</Link>
               </Button>
             )}
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <StatCard title="Total Enrolled" value={isStaff ? (students?.length || 0).toString() : "Stable"} label="Live Feed" icon={<Users />} color="bg-primary" />
+          <StatCard title="Total Collected" value={`₹${feeStats.collected}`} label="Monthly Revenue" icon={<TrendingUp />} color="bg-primary" />
+          <StatCard title="Pending Dues" value={`₹${feeStats.pending}`} label="Accounts Receivable" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+          <StatCard title="Total Enrolled" value={isStaff ? (students?.length || 0).toString() : "Stable"} label="Live Feed" icon={<Users />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
           <StatCard title="Presence Logs" value={rawAttendance?.length.toString() || "0"} label="Activity Level" icon={<ClipboardCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-          <StatCard title="Registry Status" value="Active" label="Secure" icon={<ShieldCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-          <StatCard title="Recent Notices" value={notices?.length.toString() || "0"} label="Updates" icon={<Megaphone />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -224,7 +242,7 @@ export default function Dashboard() {
               <CardHeader className="p-8 border-b border-white/5 flex flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                    <ClipboardCheck className="text-primary" /> Presence Logs
+                    <CreditCard className="text-primary" /> Recent Fee Payments
                   </CardTitle>
                 </div>
                 {isParent && children && children.length > 1 && (
@@ -239,26 +257,26 @@ export default function Dashboard() {
               </CardHeader>
               <CardContent className="p-8">
                 <div className="space-y-4">
-                  {attendance.length > 0 ? attendance.map((r, i) => (
+                  {payments && payments.length > 0 ? payments.slice(0, 5).map((p, i) => (
                     <div key={i} className="flex items-center justify-between p-5 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 transition-all">
                       <div className="flex items-center gap-5">
                         <div className="p-3 bg-black rounded-xl border border-white/10 text-primary">
-                          <Calendar size={18} />
+                          <Wallet size={18} />
                         </div>
                         <div>
-                          <p className="font-black text-white uppercase italic text-sm">{format(new Date(r.date), 'MMMM d, yyyy')}</p>
-                          <p className="text-[9px] font-bold uppercase text-muted-foreground opacity-60">Log Verified: {r.time}</p>
+                          <p className="font-black text-white uppercase italic text-sm">{p.month} - {p.studentName}</p>
+                          <p className="text-[9px] font-bold uppercase text-muted-foreground opacity-60">Status: {p.status} | Paid: ₹{p.amountPaid}</p>
                         </div>
                       </div>
                       <Badge className={cn(
                         "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl",
-                        r.status === 'Present' ? "bg-green-600 shadow-lg shadow-green-600/20" : r.status === 'Absent' ? "bg-primary shadow-lg shadow-primary/20" : "bg-amber-600 shadow-lg shadow-amber-600/20"
-                      )}>{r.status}</Badge>
+                        p.status === 'Paid' ? "bg-green-600 shadow-lg shadow-green-600/20" : p.status === 'Unpaid' ? "bg-primary shadow-lg shadow-primary/20" : "bg-amber-600 shadow-lg shadow-amber-600/20"
+                      )}>{p.status}</Badge>
                     </div>
                   )) : (
                     <div className="py-20 text-center opacity-20">
-                      <Clock size={48} className="mx-auto mb-4" />
-                      <p className="font-black uppercase text-xs tracking-widest">No Activity Records</p>
+                      <CreditCard size={48} className="mx-auto mb-4" />
+                      <p className="font-black uppercase text-xs tracking-widest">No Fee Records</p>
                     </div>
                   )}
                 </div>
@@ -269,13 +287,13 @@ export default function Dashboard() {
           <div className="space-y-8">
             <Card className="border-none bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden group">
                <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
-               <GraduationCap size={48} className="mb-6 opacity-40" />
-               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Registry Access</h3>
+               <CreditCard size={48} className="mb-6 opacity-40" />
+               <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Financial Registry</h3>
                <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed mb-6">
-                 Secure access to academic transcripts and institutional records.
+                 Secure access to institutional dues and payment records.
                </p>
                <Button asChild variant="secondary" className="w-full bg-white text-black font-black uppercase text-[10px] h-14 rounded-2xl shadow-xl">
-                 <Link href="/academics">Open Registry</Link>
+                 <Link href="/fees">Open Registry</Link>
                </Button>
             </Card>
 
@@ -303,7 +321,7 @@ export default function Dashboard() {
            <h3 className="text-lg font-black text-white uppercase italic tracking-tighter">DARESGHA HAQOOQ UD DEEN</h3>
            <div className="flex items-center justify-center gap-3 text-[10px] font-black uppercase tracking-widest text-primary/40">
              <Code2 size={16} />
-             <span>Suite v2.5 | Developer: Dar Suhail Ashraf</span>
+             <span>Suite v3.0 | Developer: Dar Suhail Ashraf</span>
            </div>
         </footer>
       </div>
