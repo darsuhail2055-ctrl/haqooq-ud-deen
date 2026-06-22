@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   Search, ShieldCheck, UserCog, Power, PowerOff, Trash2, 
   ShieldAlert, User as UserIcon, KeyRound, Clock, Shield,
@@ -41,6 +41,7 @@ export default function AdminsPage() {
     if (!authLoading && !authUser) router.push('/');
   }, [authUser, authLoading, router]);
 
+  // Loading safety
   useEffect(() => {
     const timer = setTimeout(() => {
       if (usersLoading && !users) setTimedOut(true);
@@ -63,6 +64,7 @@ export default function AdminsPage() {
   
   const { data: users, loading: usersLoading } = useCollection<User>(usersQuery);
 
+  // Scalable Audit Log Query: Limit to 100 recent entries
   const logsQuery = useMemoFirebase(() => {
     if (!db || !isPrimaryAdmin) return null;
     return query(collection(db, 'logs'), orderBy('timestamp', 'desc'), limit(100));

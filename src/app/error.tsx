@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useEffect } from 'react';
@@ -8,7 +7,7 @@ import Link from 'next/link';
 
 /**
  * Global Error Boundary for Next.js 15 App Router.
- * Provides a hardened, user-friendly recovery screen.
+ * Provides a hardened, user-friendly recovery screen for production stability.
  */
 export default function Error({
   error,
@@ -18,8 +17,8 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log the error to an external service or console for monitoring
-    console.error('PROD_ERROR_BOUNDARY:', {
+    // Log the error for production monitoring
+    console.error('PROD_RUNTIME_FAILURE:', {
       message: error.message,
       digest: error.digest,
       stack: error.stack,
@@ -27,38 +26,38 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
-      <div className="max-w-md w-full text-center space-y-8 animate-in fade-in zoom-in duration-300">
+    <div className="min-h-screen flex items-center justify-center bg-black p-6">
+      <div className="max-w-md w-full text-center space-y-10 animate-in fade-in zoom-in duration-500">
         <div className="relative mx-auto w-24 h-24">
-          <div className="absolute inset-0 bg-destructive/20 rounded-full animate-pulse"></div>
-          <div className="relative z-10 w-full h-full bg-destructive/10 text-destructive rounded-full flex items-center justify-center">
+          <div className="absolute inset-0 bg-primary/20 rounded-full animate-pulse"></div>
+          <div className="relative z-10 w-full h-full bg-primary/10 text-primary rounded-[2rem] border border-primary/20 flex items-center justify-center">
             <AlertCircle size={48} />
           </div>
         </div>
         
-        <div className="space-y-3">
-          <h1 className="text-3xl font-extrabold tracking-tight text-primary">Oops! Something snapped.</h1>
-          <p className="text-muted-foreground text-sm leading-relaxed">
-            ScholarLite encountered an unexpected issue. Don't worry, your data is safe. 
-            We've logged the incident and are looking into it.
+        <div className="space-y-4">
+          <h1 className="text-4xl font-black italic uppercase tracking-tighter text-white">Registry Collision</h1>
+          <p className="text-muted-foreground text-[10px] font-bold uppercase tracking-widest leading-relaxed">
+            The institutional suite encountered a critical runtime failure. 
+            All data remains secure. Authorize session restoration to continue.
           </p>
         </div>
 
         <div className="flex flex-col gap-3">
-          <Button onClick={() => reset()} className="w-full font-bold h-12 shadow-lg hover:shadow-xl transition-all">
+          <Button onClick={() => reset()} className="w-full bg-primary text-white font-black h-14 rounded-2xl shadow-xl shadow-primary/20 uppercase tracking-widest text-[11px] hover:bg-primary/90 transition-all">
             <RefreshCcw size={18} className="mr-2" />
-            Reload Component
+            Restore Institutional Session
           </Button>
-          <Button variant="outline" className="w-full h-12" asChild>
+          <Button variant="ghost" className="w-full h-14 font-black uppercase text-[10px] tracking-widest text-muted-foreground" asChild>
             <Link href="/dashboard">
               <Home size={18} className="mr-2" />
-              Back to Dashboard
+              Return to Cockpit
             </Link>
           </Button>
         </div>
 
-        <div className="pt-8 text-[10px] text-muted-foreground font-mono uppercase tracking-widest opacity-50">
-          Error Digest: {error.digest || 'Internal Runtime Failure'}
+        <div className="pt-8 text-[8px] text-muted-foreground/30 font-black uppercase tracking-[0.4em]">
+          Trace: {error.digest || 'Internal Registry Error'}
         </div>
       </div>
     </div>

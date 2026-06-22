@@ -8,7 +8,7 @@ import { getAuth } from 'firebase/auth';
 
 /**
  * Centrally listens for Firestore permission errors and logs detailed diagnostic information.
- * Only logs to console in development and shows a user-friendly toast.
+ * Monitors institutional security and surfaces actionable recovery feedback.
  */
 export function FirebaseErrorListener() {
   const { toast } = useToast();
@@ -19,14 +19,13 @@ export function FirebaseErrorListener() {
       const currentUser = auth?.currentUser;
       const uid = currentUser?.uid || 'UNAUTHENTICATED';
       
-      if (process.env.NODE_ENV === 'development') {
-        console.warn(`🛡️ FIRESTORE PERMISSION DENIED: [${error.context.operation}] at [${error.context.path}] for User [${uid}]`);
-      }
+      // Detailed logging for production monitoring
+      console.warn(`🛡️ INSTITUTIONAL_SECURITY_FAILURE: [${error.context.operation}] at [${error.context.path}] for Identity [${uid}]`);
 
       toast({
         variant: 'destructive',
-        title: 'Access Restointed',
-        description: `Permission denied for ${error.context.operation} at ${error.context.path}. Syncing session...`,
+        title: 'Access Restricted',
+        description: `Your identity lacks clearance for ${error.context.operation} at ${error.context.path}. Contact primary admin.`,
       });
     };
 

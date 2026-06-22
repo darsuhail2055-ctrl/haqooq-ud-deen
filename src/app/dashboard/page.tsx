@@ -9,7 +9,7 @@ import {
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp
 } from 'lucide-react';
-import { collection, query, doc, where, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, query, doc, where, setDoc, getDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { User, Student, AttendanceRecord, FeePayment } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -32,6 +32,7 @@ export default function Dashboard() {
   const todayDate = format(new Date(), 'yyyy-MM-dd');
   const currentMonth = format(new Date(), 'yyyy-MM');
 
+  // Watchdog timer to prevent infinite loading
   useEffect(() => {
     const timer = setTimeout(() => {
       if (userLoading || (!profileData && !profileLoading)) setShowTimeoutUI(true);
@@ -54,6 +55,7 @@ export default function Dashboard() {
   const isTeacher = role === 'TEACHER';
   const isStaff = isHeadAdmin || isTeacher;
 
+  // Optimized queries with derived state
   const usersQuery = useMemoFirebase(() => {
     if (!db || !isHeadAdmin) return null;
     return collection(db, 'users');
@@ -160,7 +162,7 @@ export default function Dashboard() {
         <ShieldAlert className="text-primary animate-pulse" size={80} />
         <div className="space-y-4 max-w-sm">
           <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Timeout</h2>
-          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The institutional registry could not verify your session. This may be due to a missing record or network delay.</p>
+          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The institutional registry could not verify your session. Re-Sync or Logout.</p>
           <div className="flex flex-col gap-3 pt-4">
             <Button onClick={performRepair} disabled={isSyncing} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20 transition-all">
               {isSyncing ? <Loader2 className="animate-spin mr-2" /> : <RefreshCw className="mr-2" size={16} />}

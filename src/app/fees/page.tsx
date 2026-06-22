@@ -41,6 +41,7 @@ export default function FeesPage() {
     if (!userLoading && !user) router.push('/');
   }, [user, userLoading, router]);
 
+  // Fail-safe watchdog
   useEffect(() => {
     const timer = setTimeout(() => {
       if (profileLoading && !profile) setTimedOut(true);
@@ -70,6 +71,7 @@ export default function FeesPage() {
   }, [db, isStaff, selectedMonth]);
   const { data: currentPayments, loading: paymentsLoading } = useCollection<FeePayment>(paymentsQuery);
 
+  // Sync payments to local state only when currentPayments changes to prevent dependency loops
   useEffect(() => {
     if (currentPayments) {
       const map: Record<string, Partial<FeePayment>> = {};
