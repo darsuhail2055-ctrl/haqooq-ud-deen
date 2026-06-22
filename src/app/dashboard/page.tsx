@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -8,16 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { 
-  Users, Calendar, GraduationCap, Loader2, 
+  Users, GraduationCap, Loader2, 
   ShieldAlert, ClipboardCheck,
-  Megaphone, Plus, RefreshCw,
-  Code2, CreditCard, LogOut, 
-  TrendingUp, Wallet, ShieldCheck, Heart, PieChart, Activity, AlertCircle
+  RefreshCw, TrendingUp, Wallet, ShieldCheck, Heart, PieChart, Activity, AlertCircle, LogOut
 } from 'lucide-react';
-import Link from 'next/link';
 import { collection, query, limit, orderBy, doc, where, setDoc, getDoc, updateDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { User, Notice, Student, AttendanceRecord, FeePayment } from '@/lib/types';
+import { User, Student, AttendanceRecord, FeePayment } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
@@ -38,23 +34,17 @@ export default function Dashboard() {
   const todayDate = format(new Date(), 'yyyy-MM-dd');
   const currentMonth = format(new Date(), 'yyyy-MM');
 
-  // Hard Fail-Safe: If app hangs for more than 10 seconds, show the manual recovery UI
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (userLoading || (!profileData && !profileLoading)) {
-        setShowTimeoutUI(true);
-      }
+      if (userLoading || (!profileData && !profileLoading)) setShowTimeoutUI(true);
     }, 10000);
     return () => clearTimeout(timer);
   }, [userLoading]);
 
   useEffect(() => {
-    if (!userLoading && !user) {
-      router.push('/');
-    }
+    if (!userLoading && !user) router.push('/');
   }, [user, userLoading, router]);
 
-  // Profile Management
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
@@ -66,7 +56,6 @@ export default function Dashboard() {
   const isTeacher = role === 'TEACHER';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // 1. User Role Stats (Head Admin Only)
   const usersQuery = useMemoFirebase(() => {
     if (!db || !isHeadAdmin) return null;
     return collection(db, 'users');
@@ -85,7 +74,6 @@ export default function Dashboard() {
     }, { total: 0, teachers: 0, students: 0, parents: 0, admins: 0 });
   }, [allUsers]);
 
-  // 2. Attendance Stats
   const studentsCountQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
     return collection(db, 'students');
@@ -106,7 +94,6 @@ export default function Dashboard() {
     return { total, present, absent, percentage };
   }, [studentsList, todayAttendance]);
 
-  // 3. Fee Stats
   const paymentsMonthQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
     return query(collection(db, 'payments'), where('month', '==', currentMonth));
@@ -115,120 +102,80 @@ export default function Dashboard() {
 
   const feeStats = useMemo(() => {
     if (!studentsList) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
-    
     const paymentMap = new Map();
     monthlyPayments?.forEach(p => paymentMap.set(p.studentId, p));
-
-    let collected = 0;
-    let pending = 0;
-    let paid = 0;
-    let partial = 0;
-    let unpaid = 0;
+    let collected = 0; let pending = 0; let paid = 0; let partial = 0; let unpaid = 0;
 
     studentsList.forEach(student => {
       const payment = paymentMap.get(student.id);
       const amountPaid = payment?.amountPaid || 0;
       const remaining = Math.max(0, BASE_FEE - amountPaid);
-      
-      collected += amountPaid;
-      pending += remaining;
-
-      if (remaining === 0) paid++;
-      else if (amountPaid === 0) unpaid++;
-      else partial++;
+      collected += amountPaid; pending += remaining;
+      if (remaining === 0) paid++; else if (amountPaid === 0) unpaid++; else partial++;
     });
-
     return { collected, pending, paid, partial, unpaid };
   }, [monthlyPayments, studentsList]);
 
-  // Sync / Repair logic
-  const performRepair = useCallback(async (isManual = false) => {
+  const performRepair = useCallback(() => {
     if (!user || !db || isRepairingRef.current) return;
     isRepairingRef.current = true;
     setIsSyncing(true);
-    try {
-      const userRef = doc(db, 'users', user.uid);
-      const snap = await getDoc(userRef);
-      if (snap.exists()) {
-        const data = snap.data() as User;
-        if (!data.role) {
+    const userRef = doc(db, 'users', user.uid);
+    getDoc(userRef)
+      .then((snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as User;
+          if (!data.role) {
+            const isPrimary = user.email?.toLowerCase() === 'darsuhail2055@gmail.com';
+            return updateDoc(userRef, { role: isPrimary ? 'PRIMARY_ADMIN' : 'STUDENT' });
+          }
+        } else {
           const isPrimary = user.email?.toLowerCase() === 'darsuhail2055@gmail.com';
-          await updateDoc(userRef, { role: isPrimary ? 'PRIMARY_ADMIN' : 'STUDENT' });
+          const repairProfile: User = {
+            id: user.uid,
+            name: user.displayName || user.email?.split('@')[0] || 'Member',
+            email: user.email?.toLowerCase() || '',
+            role: (isPrimary ? 'PRIMARY_ADMIN' : 'STUDENT') as any,
+            status: 'Active',
+            studentIds: [],
+          };
+          return setDoc(userRef, repairProfile, { merge: true });
         }
-        setRetryCount(prev => prev + 1);
-        if (isManual) {
-           toast({ title: "Registry Synced", description: "Identity handshake successful." });
-           setShowTimeoutUI(false);
-        }
-      } else {
-        const isPrimary = user.email?.toLowerCase() === 'darsuhail2055@gmail.com';
-        const repairProfile: User = {
-          id: user.uid,
-          name: user.displayName || user.email?.split('@')[0] || 'Member',
-          email: user.email?.toLowerCase() || '',
-          role: (isPrimary ? 'PRIMARY_ADMIN' : 'STUDENT') as any,
-          status: 'Active',
-          studentIds: [],
-        };
-        await setDoc(userRef, repairProfile, { merge: true });
+      })
+      .then(() => {
         setRetryCount(prev => prev + 1);
         setShowTimeoutUI(false);
-      }
-    } catch (error) {
-      toast({ variant: "destructive", title: "Sync Failed" });
-    } finally {
-      setIsSyncing(false);
-      isRepairingRef.current = false;
-    }
+        toast({ title: "Registry Synced" });
+      })
+      .finally(() => {
+        setIsSyncing(false);
+        isRepairingRef.current = false;
+      });
   }, [user, db, toast]);
 
-  useEffect(() => {
-    if (user && !profileLoading && !profileData && !isRepairingRef.current) {
-      const timer = setTimeout(() => performRepair(), 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [user, profileLoading, !!profileData, performRepair]);
-
-  if (userLoading || (profileLoading && !profileData)) {
+  if (userLoading || (profileLoading && !showTimeoutUI)) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-black space-y-8 p-6 text-center">
+      <div className="flex flex-col items-center justify-center h-screen bg-black space-y-8 p-6">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <div className="space-y-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">IDENTITY HANDSHAKE</p>
-          {showTimeoutUI && (
-            <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-4 pt-4 border-t border-white/10">
-              <div className="flex items-center gap-2 text-primary justify-center">
-                 <AlertCircle size={16} />
-                 <p className="text-[9px] font-bold uppercase tracking-widest text-primary">Handshake Timeout Encountered</p>
-              </div>
-              <div className="flex flex-col gap-3">
-                <Button onClick={() => performRepair(true)} className="bg-primary text-white h-12 rounded-2xl font-black uppercase tracking-widest text-[9px]">
-                  Force Identity Restoration
-                </Button>
-                <Button variant="ghost" className="text-muted-foreground h-12 rounded-2xl font-black uppercase tracking-widest text-[9px]" onClick={() => signOut(auth!)}>
-                  <LogOut className="mr-2" size={14} /> Exit Session
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
+        <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">IDENTITY HANDSHAKE</p>
       </div>
     );
   }
 
-  if (profileError || !profileData) {
+  if (showTimeoutUI && !profileData) {
     return (
       <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center gap-8">
         <ShieldAlert className="text-primary animate-pulse" size={80} />
         <div className="space-y-4 max-w-sm">
-          <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Failure</h2>
-          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The institutional registry could not verify your session. This may be due to a missing record or network failure.</p>
+          <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Timeout</h2>
+          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The institutional registry could not verify your session. This may be due to a missing record or network delay.</p>
           <div className="flex flex-col gap-3 pt-4">
-            <Button onClick={() => performRepair(true)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px]">
+            <Button onClick={performRepair} disabled={isSyncing} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20 transition-all">
+              {isSyncing ? <Loader2 className="animate-spin mr-2" /> : <RefreshCw className="mr-2" size={16} />}
               Authorize Identity Restoration
             </Button>
             <Button variant="ghost" className="text-muted-foreground font-black uppercase tracking-widest text-[10px]" onClick={() => signOut(auth!)}>
-              <LogOut className="mr-2" size={14} /> Return to Portal
+              <LogOut className="mr-2" size={14} /> Exit Session
             </Button>
           </div>
         </div>
@@ -237,7 +184,7 @@ export default function Dashboard() {
   }
 
   return (
-    <DashboardLayout user={profileData}>
+    <DashboardLayout user={profileData as User}>
       <div className="space-y-12 pb-12">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-1">
@@ -246,43 +193,43 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <section className="space-y-6">
-          <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-            <Activity className="text-primary" /> Attendance Registry
+        <section className="space-y-8">
+          <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
+            <Activity className="text-primary" /> Attendance Registry Today
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <StatCard title="Total Students" value={attendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-900 border border-white/5" />
-            <StatCard title="Present Today" value={attendanceStats.present.toString()} label="Daily Presence" icon={<ShieldCheck />} color="bg-green-600/10 border border-green-600/20" iconColor="text-green-500" />
-            <StatCard title="Absent Today" value={attendanceStats.absent.toString()} label="Missing Units" icon={<ShieldAlert />} color="bg-primary/10 border border-primary/20" iconColor="text-primary" />
-            <StatCard title="Institutional %" value={`${attendanceStats.percentage}%`} label="Presence Rate" icon={<PieChart />} color="bg-zinc-900 border border-white/5" iconColor="text-amber-500" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            <StatCard title="Total Students" value={attendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" />
+            <StatCard title="Present Today" value={attendanceStats.present.toString()} label="Daily Presence" icon={<ShieldCheck />} color="bg-green-600/10 border-green-600/20 shadow-green-600/5" iconColor="text-green-500" />
+            <StatCard title="Absent Today" value={attendanceStats.absent.toString()} label="Missing Units" icon={<ShieldAlert />} color="bg-primary/10 border-primary/20 shadow-primary/5" iconColor="text-primary" />
+            <StatCard title="Presence Rate" value={`${attendanceStats.percentage}%`} label="Institutional %" icon={<PieChart />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-amber-500" />
           </div>
         </section>
 
         {isHeadAdmin && (
-          <section className="space-y-6">
-            <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-              <Users className="text-primary" /> Institutional Roles
+          <section className="space-y-8">
+            <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
+              <ShieldCheck className="text-primary" /> Identity Distribution
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-              <StatCard title="Total Users" value={roleStats.total.toString()} label="System Total" icon={<Users />} color="bg-zinc-900 border border-white/5" />
-              <StatCard title="Head Admins" value={roleStats.admins.toString()} label="Authority" icon={<ShieldAlert />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-              <StatCard title="Teachers" value={roleStats.teachers.toString()} label="Staff" icon={<Users />} color="bg-zinc-900 border border-white/5" iconColor="text-blue-500" />
-              <StatCard title="Students" value={roleStats.students.toString()} label="Scholars" icon={<GraduationCap />} color="bg-zinc-900 border border-white/5" iconColor="text-green-500" />
-              <StatCard title="Parents" value={roleStats.parents.toString()} label="Guardians" icon={<Heart />} color="bg-zinc-900 border border-white/5" iconColor="text-pink-500" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+              <StatCard title="Head Admin" value={roleStats.admins.toString()} label="Authority" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
+              <StatCard title="Staff Teachers" value={roleStats.teachers.toString()} label="Instructional" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-blue-500" />
+              <StatCard title="Active Scholars" value={roleStats.students.toString()} label="Enrollment" icon={<GraduationCap />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
+              <StatCard title="Guardians" value={roleStats.parents.toString()} label="Parents" icon={<Heart />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-pink-500" />
+              <StatCard title="Registry Total" value={roleStats.total.toString()} label="System Total" icon={<Users />} color="bg-primary text-white shadow-xl shadow-primary/20" />
             </div>
           </section>
         )}
 
-        <section className="space-y-6">
-          <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-            <CreditCard className="text-primary" /> Financial Registry
+        <section className="space-y-8">
+          <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-4">
+            <Wallet className="text-primary" /> Financial Registry {format(new Date(), 'MMMM')}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-            <StatCard title="Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary shadow-lg shadow-primary/20" />
-            <StatCard title="Actual Pending" value={`₹${feeStats.pending}`} label="Receivables" icon={<Wallet />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
-            <StatCard title="Paid Units" value={feeStats.paid.toString()} label="Compliance" icon={<ShieldCheck />} color="bg-zinc-900 border border-white/5" iconColor="text-green-500" />
-            <StatCard title="Partial Units" value={feeStats.partial.toString()} label="Settlements" icon={<RefreshCw />} color="bg-zinc-900 border border-white/5" iconColor="text-amber-500" />
-            <StatCard title="Unpaid Units" value={feeStats.unpaid.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+            <StatCard title="Collected" value={`₹${feeStats.collected}`} label="Actual Received" icon={<TrendingUp />} color="bg-primary text-white shadow-xl shadow-primary/20" />
+            <StatCard title="Receivables" value={`₹${feeStats.pending}`} label="Actual Pending" icon={<Wallet />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
+            <StatCard title="Paid Units" value={feeStats.paid.toString()} label="Compliance" icon={<ShieldCheck />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-green-500" />
+            <StatCard title="Partial Units" value={feeStats.partial.toString()} label="Settlements" icon={<RefreshCw />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-amber-500" />
+            <StatCard title="Unpaid Units" value={feeStats.unpaid.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-primary" />
           </div>
         </section>
       </div>
@@ -292,17 +239,17 @@ export default function Dashboard() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2rem] overflow-hidden transition-all hover:scale-[1.02] shadow-2xl", color)}>
-      <CardContent className="p-8">
-        <div className="flex justify-between items-start mb-6">
-          <div className={cn("p-4 rounded-2xl bg-white/10", iconColor || "text-white")}>
+    <Card className={cn("rounded-[2.5rem] overflow-hidden transition-all hover:scale-[1.02] active:scale-95 duration-300", color)}>
+      <CardContent className="p-10">
+        <div className="flex justify-between items-start mb-8">
+          <div className={cn("p-4 rounded-2xl bg-white/5", iconColor || "text-white shadow-inner")}>
             {icon}
           </div>
-          <p className="text-[9px] font-black uppercase tracking-widest opacity-60 italic">{label}</p>
+          <p className="text-[9px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
         </div>
-        <div className="space-y-1">
-          <p className="text-[10px] font-black uppercase tracking-widest opacity-70 text-white">{title}</p>
-          <p className="text-4xl font-black italic tracking-tighter text-white">{value}</p>
+        <div className="space-y-2">
+          <p className="text-[10px] font-black uppercase tracking-widest opacity-70">{title}</p>
+          <p className="text-4xl font-black italic tracking-tighter leading-none">{value}</p>
         </div>
       </CardContent>
     </Card>

@@ -1,4 +1,3 @@
-
 'use client';
 
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
@@ -8,18 +7,14 @@ import { firebaseConfig } from './config';
 
 /**
  * Initializes Firebase with production services and explicit validation.
- * Optimized to prevent initialization during Server-Side Rendering (SSR).
- * 
- * In Next.js 15, client-side hooks like useMemo still run on the server during SSR.
- * Initializing complex Firestore connections on the server can lead to request
- * timeouts or dev server hangs. This guard ensures services only start in the browser.
+ * Optimized for Next.js 15 Turbopack to prevent server-side hangs.
  */
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
   firestore: Firestore | null; 
   auth: Auth | null 
 } {
-  // SSR Guard: Prevent Firebase client initialization on the Node.js server.
+  // SSR Guard: Ensure Firebase client services only initialize in the browser.
   if (typeof window === 'undefined') {
     return { firebaseApp: null, firestore: null, auth: null };
   }
@@ -27,9 +22,6 @@ export function initializeFirebase(): {
   const isConfigValid = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
   if (!isConfigValid) {
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('Firebase Configuration Invalid: Check .env variables.');
-    }
     return { firebaseApp: null, firestore: null, auth: null };
   }
 
@@ -40,8 +32,7 @@ export function initializeFirebase(): {
       
     let firestore: Firestore;
     try {
-      // Experimental: long polling helps avoid infinite hangs on restricted networks.
-      // We wrap this to ensure it doesn't throw if already initialized by HMR/Turbopack.
+      // Experimental: long polling ensures connectivity in restricted network environments.
       firestore = initializeFirestore(firebaseApp, {
         experimentalForceLongPolling: true,
       });
@@ -53,9 +44,6 @@ export function initializeFirebase(): {
 
     return { firebaseApp, firestore, auth };
   } catch (error) {
-    if (process.env.NODE_ENV === 'development') {
-      console.error('Firebase initialization error:', error);
-    }
     return { firebaseApp: null, firestore: null, auth: null };
   }
 }
