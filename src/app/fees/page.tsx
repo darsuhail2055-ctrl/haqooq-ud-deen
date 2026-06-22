@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, useAuth } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,33 +11,71 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { 
   CreditCard, Loader2, Search, 
   CheckCircle2, AlertCircle, IndianRupee, 
-  Save, History, Wallet, TrendingUp
+  Save, History, Wallet, TrendingUp,
+  RefreshCw, LogOut, ShieldAlert
 } from 'lucide-react';
 import { collection, doc, setDoc, query, where, orderBy } from 'firebase/firestore';
+import { signOut } from 'firebase/auth';
 import { FeePayment, User, Student } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { useRouter } from 'next/navigation';
 
 export default function FeesPage() {
-  const { user } = useUser();
+  const { user, loading: userLoading } = useUser();
+  const auth = useAuth();
   const db = useFirestore();
+  const router = useRouter();
   const { toast } = useToast();
   
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), 'yyyy-MM'));
   const [bulkSaving, setBulkSaving] = useState(false);
-
-  // Fee state for local management before sync
   const [localPayments, setLocalPayments] = useState<Record<string, Partial<FeePayment>>>({});
+  
+  const [timedOut, setTimedOut] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  const BASE_FEE = 100;
+
+  // 1. Authentication & Timeout Watchdog
+  useEffect(() => {
+    if (!userLoading && !user) {
+      router.push('/');
+    }
+  }, [user, userLoading, router]);
+
+  useEffect(() => {
+    timeoutRef.current = setTimeout(() => {
+      setTimedOut(true);
+    }, 10000); // 10 second fail-safe
+
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, [retryCount]);
+
+  // 2. Profile Handshake
   const profileRef = useMemoFirebase(() => {
-    if (!db || !user) return null;
+    if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
-  }, [db, user]);
-  const { data: profile } = useDoc<User>(profileRef);
+  }, [db, user?.uid, retryCount]);
+  
+  const { data: profile, loading: profileLoading, error: profileError } = useDoc<User>(profileRef);
+
+  useEffect(() => {
+    if (profile) {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      setTimedOut(false);
+    }
+    if (profileError) {
+      console.error("[Fees Registry] Profile handshake error:", profileError);
+    }
+  }, [profile, profileError]);
 
   const role = profile?.role;
   const isHeadAdmin = role === 'PRIMARY_ADMIN';
@@ -46,21 +84,26 @@ export default function FeesPage() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  const BASE_FEE = 100;
-
-  // Fetch all students for the registry
+  // 3. Institutional Queries
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
     return collection(db, 'students');
   }, [db, isStaff]);
-  const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
+  
+  const { data: students, loading: studentsLoading, error: studentsError } = useCollection<Student>(studentsQuery);
 
-  // Fetch current month payments
   const paymentsQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
     return query(collection(db, 'payments'), where('month', '==', selectedMonth));
   }, [db, isStaff, selectedMonth]);
-  const { data: currentPayments, loading: paymentsLoading } = useCollection<FeePayment>(paymentsQuery);
+  
+  const { data: currentPayments, loading: paymentsLoading, error: paymentsError } = useCollection<FeePayment>(paymentsQuery);
+
+  // Log failures for diagnostics
+  useEffect(() => {
+    if (studentsError) console.error("[Fees Registry] Student collection query failed:", studentsError);
+    if (paymentsError) console.error("[Fees Registry] Payment collection query failed:", paymentsError);
+  }, [studentsError, paymentsError]);
 
   // Sync local state when DB payments change
   useEffect(() => {
@@ -144,7 +187,6 @@ export default function FeesPage() {
     }
   };
 
-  // Hardened Stat Calculation Logic
   const feeStats = useMemo(() => {
     if (!students) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
     
@@ -178,7 +220,6 @@ export default function FeesPage() {
     s.rollNumber.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  // Family View logic
   const familyPaymentsQuery = useMemoFirebase(() => {
     if (!db || (!isParent && !isStudent)) return null;
     const q = collection(db, 'payments');
@@ -186,13 +227,44 @@ export default function FeesPage() {
     if (isParent && profile?.studentIds?.length) return query(q, where('studentId', 'in', profile.studentIds), orderBy('month', 'desc'));
     return null;
   }, [db, isParent, isStudent, !!profile, user?.uid]);
+  
   const { data: familyPayments } = useCollection<FeePayment>(familyPaymentsQuery);
 
-  if (!profile) return (
-    <div className="flex items-center justify-center h-screen bg-black">
-      <Loader2 className="animate-spin text-primary" size={48} />
-    </div>
-  );
+  // Recovery UI for Infinite Spinners
+  if (userLoading || (profileLoading && !timedOut)) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-black text-white space-y-8 p-6 text-center">
+        <Loader2 className="animate-spin text-primary" size={64} />
+        <div className="space-y-4">
+          <p className="text-[10px] font-black uppercase tracking-[0.5em] animate-pulse">Synchronizing Financial Registry...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (timedOut || profileError || (!profile && !profileLoading)) {
+    return (
+      <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center gap-8">
+        <ShieldAlert className="text-primary animate-pulse" size={80} />
+        <div className="space-y-4 max-w-sm">
+          <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Timeout</h2>
+          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">
+            The institutional financial registry could not be reached. Check your network or authorized clearance.
+          </p>
+          <div className="flex flex-col gap-3 pt-4">
+            <Button onClick={() => setRetryCount(c => c + 1)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px]">
+              <RefreshCw className="mr-2" size={16} /> Re-Sync Session
+            </Button>
+            <Button variant="ghost" className="text-muted-foreground font-black uppercase tracking-widest text-[10px]" onClick={() => signOut(auth!)}>
+              <LogOut className="mr-2" size={14} /> Return to Portal
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) return null;
 
   return (
     <DashboardLayout user={profile}>
@@ -256,7 +328,7 @@ export default function FeesPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {filteredStudents.map((s) => {
+                        {filteredStudents.length > 0 ? filteredStudents.map((s) => {
                           const payment = localPayments[s.id] || {};
                           const paid = payment.amountPaid || 0;
                           const balance = Math.max(0, BASE_FEE - paid);
@@ -312,7 +384,14 @@ export default function FeesPage() {
                               )}
                             </TableRow>
                           );
-                        })}
+                        }) : (
+                          <TableRow>
+                            <TableCell colSpan={isHeadAdmin ? 5 : 4} className="h-48 text-center">
+                              <AlertCircle size={48} className="mx-auto text-white/5 mb-4" />
+                              <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20">No matching registry entries found</p>
+                            </TableCell>
+                          </TableRow>
+                        )}
                       </TableBody>
                     </Table>
                   </div>
@@ -351,7 +430,7 @@ export default function FeesPage() {
                   </div>
                 </Card>
               ))}
-              {!familyPayments?.length && (
+              {!familyPayments?.length && !paymentsLoading && (
                 <div className="py-24 text-center opacity-20">
                   <CreditCard size={80} className="mx-auto mb-6" />
                   <p className="font-black uppercase tracking-[0.2em]">No Individual Records Found</p>
