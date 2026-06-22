@@ -6,6 +6,9 @@ import { getFirestore, Firestore, initializeFirestore } from 'firebase/firestore
 import { getAuth, Auth } from 'firebase/auth';
 import { firebaseConfig } from './config';
 
+/**
+ * Initializes Firebase with production services and explicit validation.
+ */
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
   firestore: Firestore | null; 
@@ -14,6 +17,9 @@ export function initializeFirebase(): {
   const isConfigValid = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
   if (!isConfigValid) {
+    if (process.env.NODE_ENV === 'development') {
+      console.error('Firebase Configuration Invalid: Check .env variables.');
+    }
     return { firebaseApp: null, firestore: null, auth: null };
   }
 
@@ -24,6 +30,7 @@ export function initializeFirebase(): {
       
     let firestore: Firestore;
     try {
+      // Experimental: long polling helps avoid infinite hangs on restricted networks
       firestore = initializeFirestore(firebaseApp, {
         experimentalForceLongPolling: true,
       });

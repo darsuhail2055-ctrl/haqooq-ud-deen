@@ -12,9 +12,10 @@ export function SplashScreen() {
 
   useEffect(() => {
     setIsMounted(true);
+    // Definite timeout to ensure splash screen is removed even if initialization is slow
     const timer = setTimeout(() => {
       setIsVisible(false);
-    }, 2800);
+    }, 2500);
 
     return () => clearTimeout(timer);
   }, []);
@@ -23,7 +24,7 @@ export function SplashScreen() {
 
   return (
     <div className={cn(
-      "fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-black transition-opacity duration-1000",
+      "fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-black transition-opacity duration-700",
       !isVisible && "opacity-0 pointer-events-none"
     )}>
       <div className="animate-in fade-in zoom-in duration-1000 flex flex-col items-center text-center px-6">
@@ -46,16 +47,15 @@ export function SplashScreen() {
            <p className="text-[10px] font-black uppercase tracking-[0.4em]">Developer: Dar Suhail Ashraf</p>
         </div>
 
-        <div className="mt-16 w-64 h-1.5 bg-white/5 rounded-full overflow-hidden shadow-[0_0_15px_rgba(0,0,0,1)]">
-          <div className="h-full bg-primary animate-[loading_2s_ease-in-out_infinite] shadow-[0_0_15px_rgba(255,0,0,0.5)]" />
+        <div className="mt-16 w-64 h-1.5 bg-white/5 rounded-full overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,1)]">
+          <div className="absolute h-full bg-primary animate-[loading_2s_ease-in-out_infinite] shadow-[0_0_15px_rgba(255,0,0,0.5)]" />
         </div>
       </div>
 
       <style jsx global>{`
         @keyframes loading {
-          0% { width: 0%; transform: translateX(-100%); }
-          50% { width: 100%; transform: translateX(0%); }
-          100% { width: 0%; transform: translateX(100%); }
+          0% { left: -100%; width: 50%; }
+          100% { left: 100%; width: 50%; }
         }
       `}</style>
     </div>

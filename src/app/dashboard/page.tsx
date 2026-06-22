@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -11,7 +12,7 @@ import {
   ShieldAlert, ClipboardCheck,
   Megaphone, Plus, RefreshCw,
   Code2, CreditCard, LogOut, 
-  TrendingUp, Wallet, ShieldCheck, Heart, PieChart, Activity
+  TrendingUp, Wallet, ShieldCheck, Heart, PieChart, Activity, AlertCircle
 } from 'lucide-react';
 import Link from 'next/link';
 import { collection, query, limit, orderBy, doc, where, setDoc, getDoc, updateDoc } from 'firebase/firestore';
@@ -30,11 +31,22 @@ export default function Dashboard() {
   const { toast } = useToast();
   const [retryCount, setRetryCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [showTimeoutUI, setShowTimeoutUI] = useState(false);
   
   const isRepairingRef = useRef(false);
   const BASE_FEE = 100;
   const todayDate = format(new Date(), 'yyyy-MM-dd');
   const currentMonth = format(new Date(), 'yyyy-MM');
+
+  // Hard Fail-Safe: If app hangs for more than 10 seconds, show the manual recovery UI
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (userLoading || (!profileData && !profileLoading)) {
+        setShowTimeoutUI(true);
+      }
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [userLoading]);
 
   useEffect(() => {
     if (!userLoading && !user) {
@@ -47,7 +59,7 @@ export default function Dashboard() {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
   }, [db, user?.uid, retryCount]);
-  const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
+  const { data: profileData, loading: profileLoading, error: profileError } = useDoc<User>(profileRef);
 
   const role = profileData?.role;
   const isHeadAdmin = role === 'PRIMARY_ADMIN';
@@ -94,7 +106,7 @@ export default function Dashboard() {
     return { total, present, absent, percentage };
   }, [studentsList, todayAttendance]);
 
-  // 3. Fee Stats - Hardened Calculation Logic
+  // 3. Fee Stats
   const paymentsMonthQuery = useMemoFirebase(() => {
     if (!db || !isStaff) return null;
     return query(collection(db, 'payments'), where('month', '==', currentMonth));
@@ -104,7 +116,6 @@ export default function Dashboard() {
   const feeStats = useMemo(() => {
     if (!studentsList) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
     
-    // Create a map of existing payments for O(1) lookup
     const paymentMap = new Map();
     monthlyPayments?.forEach(p => paymentMap.set(p.studentId, p));
 
@@ -114,7 +125,6 @@ export default function Dashboard() {
     let partial = 0;
     let unpaid = 0;
 
-    // Iterate through EVERY student to ensure accurate pending calculation
     studentsList.forEach(student => {
       const payment = paymentMap.get(student.id);
       const amountPaid = payment?.amountPaid || 0;
@@ -131,13 +141,6 @@ export default function Dashboard() {
     return { collected, pending, paid, partial, unpaid };
   }, [monthlyPayments, studentsList]);
 
-  // Notices
-  const noticesQuery = useMemoFirebase(() => {
-    if (!db || !profileData) return null;
-    return query(collection(db, 'notices'), orderBy('date', 'desc'), limit(5));
-  }, [db, !!profileData]);
-  const { data: notices } = useCollection<Notice>(noticesQuery);
-
   // Sync / Repair logic
   const performRepair = useCallback(async (isManual = false) => {
     if (!user || !db || isRepairingRef.current) return;
@@ -153,7 +156,10 @@ export default function Dashboard() {
           await updateDoc(userRef, { role: isPrimary ? 'PRIMARY_ADMIN' : 'STUDENT' });
         }
         setRetryCount(prev => prev + 1);
-        if (isManual) toast({ title: "Registry Synced", description: "Identity handshake successful." });
+        if (isManual) {
+           toast({ title: "Registry Synced", description: "Identity handshake successful." });
+           setShowTimeoutUI(false);
+        }
       } else {
         const isPrimary = user.email?.toLowerCase() === 'darsuhail2055@gmail.com';
         const repairProfile: User = {
@@ -166,6 +172,7 @@ export default function Dashboard() {
         };
         await setDoc(userRef, repairProfile, { merge: true });
         setRetryCount(prev => prev + 1);
+        setShowTimeoutUI(false);
       }
     } catch (error) {
       toast({ variant: "destructive", title: "Sync Failed" });
@@ -184,27 +191,44 @@ export default function Dashboard() {
 
   if (userLoading || (profileLoading && !profileData)) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-black space-y-6">
+      <div className="flex flex-col items-center justify-center h-screen bg-black space-y-8 p-6 text-center">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <div className="text-center">
-          <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">IDENTITY VERIFICATION</p>
+        <div className="space-y-4">
+          <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">IDENTITY HANDSHAKE</p>
+          {showTimeoutUI && (
+            <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-4 pt-4 border-t border-white/10">
+              <div className="flex items-center gap-2 text-primary justify-center">
+                 <AlertCircle size={16} />
+                 <p className="text-[9px] font-bold uppercase tracking-widest text-primary">Handshake Timeout Encountered</p>
+              </div>
+              <div className="flex flex-col gap-3">
+                <Button onClick={() => performRepair(true)} className="bg-primary text-white h-12 rounded-2xl font-black uppercase tracking-widest text-[9px]">
+                  Force Identity Restoration
+                </Button>
+                <Button variant="ghost" className="text-muted-foreground h-12 rounded-2xl font-black uppercase tracking-widest text-[9px]" onClick={() => signOut(auth!)}>
+                  <LogOut className="mr-2" size={14} /> Exit Session
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  if (!profileData) {
+  if (profileError || !profileData) {
     return (
       <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center gap-8">
         <ShieldAlert className="text-primary animate-pulse" size={80} />
         <div className="space-y-4 max-w-sm">
           <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Failure</h2>
-          <div className="flex flex-col gap-3">
+          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The institutional registry could not verify your session. This may be due to a missing record or network failure.</p>
+          <div className="flex flex-col gap-3 pt-4">
             <Button onClick={() => performRepair(true)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px]">
-              Force Identity Restoration
+              Authorize Identity Restoration
             </Button>
             <Button variant="ghost" className="text-muted-foreground font-black uppercase tracking-widest text-[10px]" onClick={() => signOut(auth!)}>
-              <LogOut className="mr-2" size={14} /> Exit Registry
+              <LogOut className="mr-2" size={14} /> Return to Portal
             </Button>
           </div>
         </div>
@@ -220,16 +244,8 @@ export default function Dashboard() {
             <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Oversight</h1>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">REAL-TIME REGISTRY MONITORING</p>
           </div>
-          <div className="flex gap-3">
-            {isHeadAdmin && (
-              <Button asChild className="bg-primary hover:bg-primary/90 rounded-xl h-12 font-black uppercase text-[10px] tracking-widest shadow-lg shadow-primary/20">
-                <Link href="/fees"><Plus className="mr-2" /> Record Payment</Link>
-              </Button>
-            )}
-          </div>
         </div>
 
-        {/* 1. Attendance Intelligence */}
         <section className="space-y-6">
           <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
             <Activity className="text-primary" /> Attendance Registry
@@ -242,7 +258,6 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* 2. User Role Distribution (Head Admin Only) */}
         {isHeadAdmin && (
           <section className="space-y-6">
             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
@@ -258,7 +273,6 @@ export default function Dashboard() {
           </section>
         )}
 
-        {/* 3. Financial Intelligence - Using Real Collected vs Real Pending */}
         <section className="space-y-6">
           <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
             <CreditCard className="text-primary" /> Financial Registry
@@ -271,55 +285,6 @@ export default function Dashboard() {
             <StatCard title="Unpaid Units" value={feeStats.unpaid.toString()} label="Zero Record" icon={<ShieldAlert />} color="bg-zinc-900 border border-white/5" iconColor="text-primary" />
           </div>
         </section>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-           <Card className="lg:col-span-2 border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
-              <CardHeader className="p-8 border-b border-white/5">
-                <CardTitle className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                  <Megaphone className="text-primary" /> Notice Feed
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-8">
-                <div className="space-y-6">
-                  {notices?.length ? notices.map((n, i) => (
-                    <div key={i} className="pb-6 border-b border-white/5 last:border-0 last:pb-0 group cursor-pointer">
-                      <p className="font-black text-white uppercase italic text-sm mb-1.5 group-hover:text-primary transition-colors">{n.title}</p>
-                      <div className="flex items-center gap-3 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                        <span className="flex items-center gap-1.5"><Calendar size={12} className="text-primary" /> {n.date}</span>
-                        <span className="px-2 py-0.5 bg-white/5 rounded-lg">Official Broadcast</span>
-                      </div>
-                    </div>
-                  )) : (
-                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20 text-center py-12">No Active Broadcasts</p>
-                  )}
-                </div>
-              </CardContent>
-           </Card>
-
-           <div className="space-y-8">
-             <Card className="border-none bg-primary p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden group">
-                <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition-transform" />
-                <ClipboardCheck size={48} className="mb-6 opacity-40" />
-                <h3 className="text-2xl font-black uppercase italic tracking-tighter mb-2">Registry Command</h3>
-                <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 leading-relaxed mb-6">
-                  Manage daily attendance and institutional records from the command center.
-                </p>
-                <Button asChild variant="secondary" className="w-full bg-white text-black font-black uppercase text-[10px] h-14 rounded-2xl shadow-xl">
-                  <Link href="/attendance">Enter Registry</Link>
-                </Button>
-             </Card>
-
-             <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden p-8">
-                <div className="flex flex-col items-center text-center space-y-4">
-                  <h3 className="text-lg font-black text-white uppercase italic tracking-tighter">Institutional Suite</h3>
-                  <div className="flex items-center gap-3 text-primary/40">
-                    <Code2 size={20} />
-                    <span className="text-[9px] font-black uppercase tracking-[0.2em]">v3.0 | Dar Suhail Ashraf</span>
-                  </div>
-                </div>
-             </Card>
-           </div>
-        </div>
       </div>
     </DashboardLayout>
   );

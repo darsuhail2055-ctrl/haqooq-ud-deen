@@ -47,6 +47,7 @@ export default function LoginPage() {
   const { toast } = useToast();
 
   useEffect(() => {
+    // If user is already authenticated, move to dashboard
     if (!userLoading && user) {
       router.push('/dashboard');
     }
