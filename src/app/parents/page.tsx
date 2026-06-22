@@ -240,9 +240,9 @@ export default function ParentsPage() {
                             </DropdownMenuItem>
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
-                                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-3 text-primary font-black uppercase text-[10px] h-10 rounded-xl hover:bg-primary/10">
+                                <button className="w-full text-left flex items-center gap-3 px-2 py-2 text-primary font-black uppercase text-[10px] h-10 rounded-xl hover:bg-primary/10 transition-colors">
                                   <Trash2 size={16} /> Purge Record
-                                </DropdownMenuItem>
+                                </button>
                               </AlertDialogTrigger>
                               <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
                                 <AlertDialogHeader>
