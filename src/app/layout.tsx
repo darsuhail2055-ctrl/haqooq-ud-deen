@@ -1,4 +1,3 @@
-
 import type {Metadata, Viewport} from 'next';
 import './globals.css';
 import { FirebaseClientProvider } from '@/firebase';
@@ -8,7 +7,7 @@ import { Suspense } from 'react';
 
 export const metadata: Metadata = {
   title: 'Haqooq Ud Deen | Institutional Suite',
-  description: 'A premium institutional management system for DARESGHA HAQOOQ UD DEEN | ZAKIR HUSSAIN SHAH.',
+  description: 'A premium institutional management system for HAQOOQ UD DEEN. Developed by Dar Suhail Ashraf.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,

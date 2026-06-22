@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useEffect, useState } from 'react';
@@ -29,7 +28,7 @@ export function SplashScreen() {
     )}>
       <div className="animate-in fade-in zoom-in duration-1000 flex flex-col items-center text-center px-6">
         <Logo size={120} showText={false} className="mb-8" />
-        <h1 className="text-4xl md:text-5xl font-black text-white tracking-tighter mb-4 uppercase italic leading-none">
+        <h1 className="text-4xl md:text-5xl font-black text-white tracking-tighter mb-4 uppercase italic leading-none text-center">
           DARESGHA HAQOOQ UD DEEN
         </h1>
         <div className="space-y-2 mb-12">
@@ -37,14 +36,11 @@ export function SplashScreen() {
             MANAGEMENT SYSTEM
           </p>
           <div className="h-px w-24 bg-primary/40 mx-auto my-3" />
-          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.3em]">
-            ZAKIR HUSSAIN SHAH
-          </p>
         </div>
         
         <div className="mt-8 flex flex-col items-center gap-2 text-primary/60">
            <Code2 size={20} className="animate-pulse" />
-           <p className="text-[10px] font-black uppercase tracking-[0.4em]">Developer: Dar Suhail Ashraf</p>
+           <p className="text-[10px] font-black uppercase tracking-[0.4em]">Developed by Dar Suhail Ashraf</p>
         </div>
 
         <div className="mt-16 w-64 h-1.5 bg-white/5 rounded-full overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,1)]">

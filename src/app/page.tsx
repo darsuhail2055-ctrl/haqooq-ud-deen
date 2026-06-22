@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -296,7 +295,7 @@ export default function LoginPage() {
       
       <div className="mt-12 text-center space-y-4">
         <div className="flex flex-col items-center gap-2">
-           <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic">ZAKIR HUSSAIN SHAH • DAR SUHAIL ASHRAF</p>
+           <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic">Developed by Dar Suhail Ashraf</p>
            <div className="flex items-center gap-3 text-primary/40">
              <Code2 size={16} />
              <span className="text-[9px] font-black uppercase tracking-widest">Haqooq Ud Deen Suite v3.0</span>
