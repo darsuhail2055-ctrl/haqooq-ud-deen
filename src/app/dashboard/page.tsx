@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp,
-  Mail, Calendar, Megaphone, CheckCircle2, XCircle, Clock, AlertCircle
+  Mail, Calendar, Megaphone, CheckCircle2, XCircle, Clock, AlertCircle, Link as LinkIcon
 } from 'lucide-react';
 import { collection, query, doc, where, setDoc, getDoc, limit, orderBy } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
@@ -105,7 +105,7 @@ export default function Dashboard() {
     if (!db || !isParent || !profileData?.studentIds?.length) return null;
     return query(collection(db, 'students'), where('id', 'in', profileData.studentIds));
   }, [db, isParent, profileData?.studentIds]);
-  const { data: childrenList } = useCollection<Student>(parentChildrenQuery);
+  const { data: childrenList, loading: loadingChildren } = useCollection<Student>(parentChildrenQuery);
 
   const parentAttendanceQuery = useMemoFirebase(() => {
     if (!db || !isParent || !profileData?.studentIds?.length) return null;
@@ -321,91 +321,111 @@ export default function Dashboard() {
               <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
                 <Heart className="text-primary" /> Family Stewardship
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {childrenList?.map(child => {
-                  const childAttendance = childrenAttendance?.filter(a => a.studentId === child.id) || [];
-                  const presentCount = childAttendance.filter(a => a.status === 'Present').length;
-                  const absentCount = childAttendance.filter(a => a.status === 'Absent').length;
-                  const attendanceRate = childAttendance.length > 0 ? Math.round((presentCount / childAttendance.length) * 100) : 0;
-                  
-                  const childFee = childrenFees?.find(f => f.studentId === child.id);
-                  const paidAmount = childFee?.amountPaid || 0;
-                  const balance = Math.max(0, BASE_FEE - paidAmount);
+              
+              {!profileData?.studentIds?.length && !loadingChildren ? (
+                <Card className="bg-primary/10 border-primary/20 rounded-[3rem] p-12 text-center flex flex-col items-center gap-6">
+                  <LinkIcon className="text-primary" size={64} />
+                  <div className="space-y-2">
+                    <h3 className="text-2xl font-black text-white uppercase italic tracking-tighter">No Linked Scholars</h3>
+                    <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest max-w-md mx-auto leading-relaxed">
+                      Your identity is not yet bound to a scholar registry. Contact the Head Administrator to link your guardian profile.
+                    </p>
+                  </div>
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  {childrenList?.map(child => {
+                    const childAttendance = childrenAttendance?.filter(a => a.studentId === child.id) || [];
+                    const presentCount = childAttendance.filter(a => a.status === 'Present').length;
+                    const absentCount = childAttendance.filter(a => a.status === 'Absent').length;
+                    const attendanceRate = childAttendance.length > 0 ? Math.round((presentCount / childAttendance.length) * 100) : 0;
+                    
+                    const childFee = childrenFees?.find(f => f.studentId === child.id);
+                    const paidAmount = childFee?.amountPaid || 0;
+                    const balance = Math.max(0, BASE_FEE - paidAmount);
+                    const status = childFee?.status || 'Unpaid';
 
-                  return (
-                    <Card key={child.id} className="bg-zinc-950/60 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
-                      <CardHeader className="p-10 border-b border-white/5 bg-white/2">
-                        <div className="flex items-center gap-6">
-                          <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
-                            <GraduationCap size={32} />
-                          </div>
-                          <div>
-                            <CardTitle className="text-2xl font-black text-white italic uppercase tracking-tighter">{child.name}</CardTitle>
-                            <CardDescription className="text-[10px] font-black uppercase text-primary tracking-widest">Roll ID: {child.rollNumber}</CardDescription>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="p-10 space-y-10">
-                        {/* Attendance Detail */}
-                        <div className="space-y-4">
-                          <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
-                            <Activity size={14} className="text-primary" /> Presence Registry
-                          </h4>
-                          <div className="grid grid-cols-3 gap-4">
-                            <div className="p-4 bg-white/5 rounded-2xl text-center">
-                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Present</p>
-                              <p className="text-xl font-black text-green-500">{presentCount}</p>
+                    return (
+                      <Card key={child.id} className="bg-zinc-950/60 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
+                        <CardHeader className="p-10 border-b border-white/5 bg-white/2">
+                          <div className="flex items-center gap-6">
+                            <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+                              <GraduationCap size={32} />
                             </div>
-                            <div className="p-4 bg-white/5 rounded-2xl text-center">
-                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Absent</p>
-                              <p className="text-xl font-black text-primary">{absentCount}</p>
-                            </div>
-                            <div className="p-4 bg-primary rounded-2xl text-center shadow-lg shadow-primary/20">
-                              <p className="text-[8px] font-black text-white/70 uppercase mb-1">Rate</p>
-                              <p className="text-xl font-black text-white">{attendanceRate}%</p>
+                            <div>
+                              <CardTitle className="text-2xl font-black text-white italic uppercase tracking-tighter">{child.name}</CardTitle>
+                              <CardDescription className="text-[10px] font-black uppercase text-primary tracking-widest">Roll ID: {child.rollNumber}</CardDescription>
                             </div>
                           </div>
-                        </div>
-
-                        {/* Fee Detail */}
-                        <div className="space-y-4">
-                          <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
-                            <Wallet size={14} className="text-primary" /> Financial Registry
-                          </h4>
-                          <div className="grid grid-cols-2 gap-4">
-                            <div className="p-6 bg-white/5 rounded-2xl border border-white/5">
-                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Settled</p>
-                              <p className="text-2xl font-black text-white italic">₹{paidAmount}</p>
-                              <Badge className="mt-4 bg-green-600/10 text-green-500 border-green-600/20 text-[8px] font-black uppercase">{childFee?.status || 'Unpaid'}</Badge>
-                            </div>
-                            <div className="p-6 bg-white/5 rounded-2xl border border-white/5">
-                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Balance</p>
-                              <p className="text-2xl font-black text-primary italic">₹{balance}</p>
-                              <p className="text-[8px] font-black uppercase text-muted-foreground mt-4 opacity-40">Due: {currentMonth}</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Recent Activity Mini-Feed */}
-                        <div className="space-y-4 pt-6 border-t border-white/5">
-                          <p className="text-[9px] font-black uppercase text-muted-foreground tracking-widest italic">Recent Handshakes</p>
-                          <div className="space-y-3">
-                            {childAttendance.slice(0, 3).map(a => (
-                              <div key={a.id} className="flex items-center justify-between opacity-70">
-                                <span className="text-[10px] font-black uppercase text-white tracking-tighter">{a.date}</span>
-                                <span className={cn(
-                                  "text-[9px] font-black uppercase",
-                                  a.status === 'Present' ? "text-green-500" : "text-primary"
-                                )}>{a.status}</span>
+                        </CardHeader>
+                        <CardContent className="p-10 space-y-10">
+                          {/* Attendance Detail */}
+                          <div className="space-y-4">
+                            <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
+                              <Activity size={14} className="text-primary" /> Presence Registry
+                            </h4>
+                            <div className="grid grid-cols-3 gap-4">
+                              <div className="p-4 bg-white/5 rounded-2xl text-center">
+                                <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Present</p>
+                                <p className="text-xl font-black text-green-500">{presentCount}</p>
                               </div>
-                            ))}
+                              <div className="p-4 bg-white/5 rounded-2xl text-center">
+                                <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Absent</p>
+                                <p className="text-xl font-black text-primary">{absentCount}</p>
+                              </div>
+                              <div className="p-4 bg-primary rounded-2xl text-center shadow-lg shadow-primary/20">
+                                <p className="text-[8px] font-black text-white/70 uppercase mb-1">Rate</p>
+                                <p className="text-xl font-black text-white">{attendanceRate}%</p>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
+
+                          {/* Fee Detail */}
+                          <div className="space-y-4">
+                            <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
+                              <Wallet size={14} className="text-primary" /> Financial Registry
+                            </h4>
+                            <div className="grid grid-cols-2 gap-4">
+                              <div className="p-6 bg-white/5 rounded-2xl border border-white/5">
+                                <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Settled</p>
+                                <p className="text-2xl font-black text-white italic">₹{paidAmount}</p>
+                                <Badge className={cn(
+                                  "mt-4 border-none text-[8px] font-black uppercase",
+                                  status === 'Paid' ? "bg-green-600/10 text-green-500" : "bg-primary/10 text-primary"
+                                )}>
+                                  {childFee ? status : 'Awaiting Ledger Sync'}
+                                </Badge>
+                              </div>
+                              <div className="p-6 bg-white/5 rounded-2xl border border-white/5">
+                                <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Balance</p>
+                                <p className="text-2xl font-black text-primary italic">₹{balance}</p>
+                                <p className="text-[8px] font-black uppercase text-muted-foreground mt-4 opacity-40">Due: {currentMonth}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Recent Activity Mini-Feed */}
+                          <div className="space-y-4 pt-6 border-t border-white/5">
+                            <p className="text-[9px] font-black uppercase text-muted-foreground tracking-widest italic">Recent Handshakes</p>
+                            <div className="space-y-3">
+                              {childAttendance.slice(0, 3).map(a => (
+                                <div key={a.id} className="flex items-center justify-between opacity-70">
+                                  <span className="text-[10px] font-black uppercase text-white tracking-tighter">{a.date}</span>
+                                  <span className={cn(
+                                    "text-[9px] font-black uppercase",
+                                    a.status === 'Present' ? "text-green-500" : "text-primary"
+                                  )}>{a.status}</span>
+                                </div>
+                              ))}
+                              {!childAttendance.length && <p className="text-[10px] font-black uppercase text-muted-foreground/30">No presence data logged</p>}
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
             </section>
 
             <section className="space-y-6">
