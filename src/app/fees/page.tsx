@@ -11,7 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { 
   CreditCard, Loader2, Search, 
   CheckCircle2, Wallet, TrendingUp,
-  RefreshCw, Save, ShieldAlert
+  RefreshCw, Save, ShieldAlert,
+  Info
 } from 'lucide-react';
 import { collection, doc, setDoc, query, where } from 'firebase/firestore';
 import { FeePayment, User, Student } from '@/lib/types';
@@ -43,18 +44,33 @@ export default function FeesPage() {
 
   const isHeadAdmin = profile?.role === 'PRIMARY_ADMIN';
   const isTeacher = profile?.role === 'TEACHER';
+  const isStudent = profile?.role === 'STUDENT';
+  const isParent = profile?.role === 'PARENT';
   const isStaff = isHeadAdmin || isTeacher;
 
+  // Optimized Identity-Based Queries
   const studentsQuery = useMemoFirebase(() => {
-    if (!db || !isStaff) return null;
-    return collection(db, 'students');
-  }, [db, isStaff]);
+    if (!db || !profile) return null;
+    const studentsRef = collection(db, 'students');
+    if (isStaff) return studentsRef;
+    if (isStudent && user?.uid) return query(studentsRef, where('id', '==', user.uid));
+    if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
+    return null;
+  }, [db, !!profile, isStaff, isStudent, isParent, user?.uid]);
+
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
 
   const paymentsQuery = useMemoFirebase(() => {
-    if (!db || !isStaff) return null;
-    return query(collection(db, 'payments'), where('month', '==', selectedMonth));
-  }, [db, isStaff, selectedMonth]);
+    if (!db || !profile || !selectedMonth) return null;
+    const paymentsRef = collection(db, 'payments');
+    const baseQuery = query(paymentsRef, where('month', '==', selectedMonth));
+    
+    if (isStaff) return baseQuery;
+    if (isStudent && user?.uid) return query(baseQuery, where('studentId', '==', user.uid));
+    if (isParent && profile.studentIds?.length) return query(baseQuery, where('studentId', 'in', profile.studentIds));
+    return null;
+  }, [db, !!profile, isStaff, isStudent, isParent, user?.uid, selectedMonth]);
+
   const { data: currentPayments, loading: paymentsLoading } = useCollection<FeePayment>(paymentsQuery);
 
   const BASE_FEE = 100;
@@ -71,7 +87,7 @@ export default function FeesPage() {
     return () => clearTimeout(timer);
   }, [profileLoading, !!profile]);
 
-  // Sync payments to local state only when currentPayments changes to prevent dependency loops
+  // Sync payments to local state
   useEffect(() => {
     if (currentPayments) {
       const map: Record<string, Partial<FeePayment>> = {};
@@ -132,7 +148,7 @@ export default function FeesPage() {
   };
 
   const feeStats = useMemo(() => {
-    if (!students) return { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 };
+    if (!students || !isStaff) return null;
     const paymentMap = new Map();
     currentPayments?.forEach(p => paymentMap.set(p.studentId, p));
     let collected = 0; let pending = 0; let paidCount = 0; let partialCount = 0; let unpaidCount = 0;
@@ -145,7 +161,7 @@ export default function FeesPage() {
       if (remaining === 0) paidCount++; else if (paid === 0) unpaidCount++; else partialCount++;
     });
     return { collected, pending, paid: paidCount, partial: partialCount, unpaid: unpaidCount };
-  }, [students, currentPayments]);
+  }, [students, currentPayments, isStaff]);
 
   const filteredStudents = (students || []).filter(s => 
     s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -156,7 +172,7 @@ export default function FeesPage() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black gap-6">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <p className="text-[10px] font-black uppercase tracking-[0.4em] animate-pulse">Syncing Financial Registry...</p>
+        <p className="text-[10px] font-black uppercase tracking-[0.4em] animate-pulse">Establishing Financial Handshake...</p>
       </div>
     );
   }
@@ -182,7 +198,7 @@ export default function FeesPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
             <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Financial Ledger</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Monthly Fee Registry (Unit: {BASE_FEE})</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Monthly Fee Registry (Unit: ₹{BASE_FEE})</p>
           </div>
           
           <div className="flex gap-4">
@@ -201,7 +217,7 @@ export default function FeesPage() {
           </div>
         </div>
 
-        {isStaff && (
+        {isStaff && feeStats && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
             <StatItem title="Collected" value={`₹${feeStats.collected}`} icon={<TrendingUp />} color="text-green-500" />
             <StatItem title="Pending" value={`₹${feeStats.pending}`} icon={<Wallet />} color="text-primary" />
@@ -210,101 +226,102 @@ export default function FeesPage() {
           </div>
         )}
 
-        {isStaff ? (
-          <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
-            <div className="p-8 border-b border-white/5 bg-white/2">
-              <div className="relative max-w-sm w-full">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-                <Input 
-                  placeholder="Filter Registry..." 
-                  className="pl-12 h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
+        <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
+          <div className="p-8 border-b border-white/5 bg-white/2">
+            <div className="relative max-w-sm w-full">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+              <Input 
+                placeholder="Filter Registry..." 
+                className="pl-12 h-12 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
             </div>
-            <CardContent className="p-0">
-              {studentsLoading || paymentsLoading ? (
-                <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader className="bg-white/5">
-                      <TableRow className="border-white/5">
-                        <TableHead className="px-10 font-black uppercase text-[10px] tracking-widest text-muted-foreground">Identity</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Amount Paid</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Balance</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Status</TableHead>
-                        {isHeadAdmin && <TableHead className="px-10 text-right font-black uppercase text-[10px] tracking-widest text-muted-foreground">Registry Control</TableHead>}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredStudents.map((s) => {
-                        const payment = localPayments[s.id] || {};
-                        const paid = payment.amountPaid || 0;
-                        const balance = Math.max(0, BASE_FEE - paid);
-                        const status = payment.status || 'Unpaid';
-                        return (
-                          <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
-                            <TableCell className="px-10 py-8">
-                              <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{s.className} • {s.rollNumber}</p>
-                            </TableCell>
-                            <TableCell>
-                              {isHeadAdmin ? (
-                                <div className="relative w-32 group">
-                                  <Input 
-                                    type="number" 
-                                    value={paid}
-                                    onChange={(e) => handleUpdateLocalAmount(s.id, e.target.value)}
-                                    className="h-10 bg-white/5 border-white/10 rounded-xl font-black text-xs text-primary pl-8 group-hover:bg-white/10 transition-all"
-                                  />
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-black text-white/30 italic">₹</span>
-                                </div>
-                              ) : <span className="font-black text-primary italic text-sm">₹{paid}</span>}
-                            </TableCell>
-                            <TableCell className="font-black text-white italic text-sm">₹{balance}</TableCell>
-                            <TableCell>
-                              <Badge className={cn(
-                                "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl shadow-lg",
-                                status === 'Paid' ? "bg-green-600 shadow-green-600/20" : status === 'Unpaid' ? "bg-primary shadow-primary/20" : "bg-amber-600 shadow-amber-600/20"
-                              )}>{status}</Badge>
-                            </TableCell>
-                            {isHeadAdmin && (
-                              <TableCell className="px-10 text-right">
-                                <div className="flex justify-end gap-2">
-                                  {['Paid', 'Partial', 'Unpaid'].map((st) => (
-                                    <Button 
-                                      key={st}
-                                      size="sm" 
-                                      variant={status === st ? 'default' : 'outline'}
-                                      className={cn(
-                                        "w-10 h-10 p-0 rounded-xl border-white/10 font-black transition-all",
-                                        status === st && st === 'Paid' && "bg-green-600 text-white shadow-lg",
-                                        status === st && st === 'Unpaid' && "bg-primary text-white shadow-lg",
-                                        status === st && st === 'Partial' && "bg-amber-600 text-white shadow-lg"
-                                      )}
-                                      onClick={() => handleUpdateLocalStatus(s.id, st as any)}
-                                    >{st[0]}</Button>
-                                  ))}
-                                </div>
-                              </TableCell>
-                            )}
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="py-24 text-center opacity-20">
-            <CreditCard size={80} className="mx-auto mb-6" />
-            <p className="font-black uppercase tracking-[0.2em]">Institutional Handshake Required</p>
           </div>
-        )}
+          <CardContent className="p-0">
+            {studentsLoading || paymentsLoading ? (
+              <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
+            ) : filteredStudents.length > 0 ? (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-white/5">
+                    <TableRow className="border-white/5">
+                      <TableHead className="px-10 font-black uppercase text-[10px] tracking-widest text-muted-foreground">Identity</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Amount Paid</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Balance</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Status</TableHead>
+                      {isHeadAdmin && <TableHead className="px-10 text-right font-black uppercase text-[10px] tracking-widest text-muted-foreground">Registry Control</TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredStudents.map((s) => {
+                      const payment = localPayments[s.id] || {};
+                      const paid = payment.amountPaid || 0;
+                      const balance = Math.max(0, BASE_FEE - paid);
+                      const status = payment.status || 'Unpaid';
+                      return (
+                        <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                          <TableCell className="px-10 py-8">
+                            <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
+                            <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{s.className} • {s.rollNumber}</p>
+                          </TableCell>
+                          <TableCell>
+                            {isHeadAdmin ? (
+                              <div className="relative w-32 group">
+                                <Input 
+                                  type="number" 
+                                  value={paid}
+                                  onChange={(e) => handleUpdateLocalAmount(s.id, e.target.value)}
+                                  className="h-10 bg-white/5 border-white/10 rounded-xl font-black text-xs text-primary pl-8 group-hover:bg-white/10 transition-all"
+                                />
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-black text-white/30 italic">₹</span>
+                              </div>
+                            ) : <span className="font-black text-primary italic text-sm">₹{paid}</span>}
+                          </TableCell>
+                          <TableCell className="font-black text-white italic text-sm">₹{balance}</TableCell>
+                          <TableCell>
+                            <Badge className={cn(
+                              "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl shadow-lg",
+                              status === 'Paid' ? "bg-green-600 shadow-green-600/20" : status === 'Unpaid' ? "bg-primary shadow-primary/20" : "bg-amber-600 shadow-amber-600/20"
+                            )}>{status}</Badge>
+                          </TableCell>
+                          {isHeadAdmin && (
+                            <TableCell className="px-10 text-right">
+                              <div className="flex justify-end gap-2">
+                                {['Paid', 'Partial', 'Unpaid'].map((st) => (
+                                  <Button 
+                                    key={st}
+                                    size="sm" 
+                                    variant={status === st ? 'default' : 'outline'}
+                                    className={cn(
+                                      "w-10 h-10 p-0 rounded-xl border-white/10 font-black transition-all",
+                                      status === st && st === 'Paid' && "bg-green-600 text-white shadow-lg",
+                                      status === st && st === 'Unpaid' && "bg-primary text-white shadow-lg",
+                                      status === st && st === 'Partial' && "bg-amber-600 text-white shadow-lg"
+                                    )}
+                                    onClick={() => handleUpdateLocalStatus(s.id, st as any)}
+                                  >{st[0]}</Button>
+                                ))}
+                              </div>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
+              <div className="py-24 text-center opacity-20 flex flex-col items-center gap-6">
+                <Info size={80} />
+                <div className="space-y-1">
+                  <p className="font-black uppercase tracking-[0.2em]">No Ledger Records Found</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest">Financial synchronization required for this month</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </DashboardLayout>
   );
