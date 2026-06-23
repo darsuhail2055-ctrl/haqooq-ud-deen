@@ -1,15 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, useAuth } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { CalendarIcon, Loader2, PieChart, RefreshCw, CheckCircle2, LogOut } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { CalendarIcon, Loader2, PieChart, RefreshCw, CheckCircle2, LogOut, Users, Search } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Input } from '@/components/ui/input';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { collection, doc, setDoc, query, where } from 'firebase/firestore';
@@ -30,6 +32,8 @@ export default function AttendancePage() {
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [activeTab, setActiveTab] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
     if (!userLoading && !user) router.push('/');
@@ -76,6 +80,18 @@ export default function AttendancePage() {
     });
     setAttendance(map);
   }, [records]);
+
+  const filteredStudents = useMemo(() => {
+    if (!students) return [];
+    return students.filter(s => {
+      const matchesSearch = s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          s.rollNumber.toLowerCase().includes(searchTerm.toLowerCase());
+      if (activeTab === 'all') return matchesSearch;
+      if (activeTab === 'boys') return matchesSearch && s.gender === 'Male';
+      if (activeTab === 'girls') return matchesSearch && s.gender === 'Female';
+      return matchesSearch;
+    });
+  }, [students, activeTab, searchTerm]);
 
   const handleSave = () => {
     if (!db || !isStaff) return;
@@ -126,91 +142,131 @@ export default function AttendancePage() {
             <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Presence Registry</h1>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Daily Institutional Monitoring</p>
           </div>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" className="w-[240px] justify-start h-12 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] text-white hover:bg-white/10 transition-all">
-                <CalendarIcon className="mr-2 h-4 w-4 text-primary" />
-                {format(date, "PPP")}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0 bg-black border-white/10 shadow-2xl">
-              <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus className="bg-black text-white" />
-            </PopoverContent>
-          </Popover>
+          <div className="flex items-center gap-4">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-[240px] justify-start h-12 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] text-white hover:bg-white/10 transition-all">
+                  <CalendarIcon className="mr-2 h-4 w-4 text-primary" />
+                  {format(date, "PPP")}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0 bg-black border-white/10 shadow-2xl">
+                <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus className="bg-black text-white" />
+              </PopoverContent>
+            </Popover>
+          </div>
         </div>
 
-        <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
-          <CardHeader className="p-8 border-b border-white/5 bg-white/2">
-            <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
-              <PieChart size={24} className="text-primary" /> Daily Presence Log
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {loadingStudents ? (
-              <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader className="bg-white/5">
-                    <TableRow className="border-white/5">
-                      <TableHead className="text-muted-foreground font-black uppercase text-[10px] tracking-widest px-8">Identity</TableHead>
-                      <TableHead className="text-muted-foreground font-black uppercase text-[10px] tracking-widest">Registry Status</TableHead>
-                      {isStaff && <TableHead className="text-right text-muted-foreground font-black uppercase text-[10px] tracking-widest px-8">Dispatch</TableHead>}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {students?.map((s) => (
-                      <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
-                        <TableCell className="px-8 py-6">
-                          <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
-                          <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber}</p>
-                        </TableCell>
-                        <TableCell>
-                          {attendance[s.id] ? (
-                            <Badge className={cn(
-                              "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl shadow-lg",
-                              attendance[s.id] === 'Present' && "bg-green-600 shadow-green-600/20",
-                              attendance[s.id] === 'Absent' && "bg-primary shadow-primary/20",
-                              attendance[s.id] === 'Late' && "bg-amber-600 shadow-amber-600/20"
-                            )}>{attendance[s.id]}</Badge>
-                          ) : <span className="text-muted-foreground/20 text-[10px] uppercase font-black">Awaiting Record</span>}
-                        </TableCell>
-                        {isStaff && (
-                          <TableCell className="px-8 text-right">
-                            <div className="flex justify-end gap-2">
-                              {['Present', 'Absent', 'Late'].map((st) => (
-                                <Button 
-                                  key={st}
-                                  size="sm" 
-                                  variant={attendance[s.id] === st ? 'default' : 'outline'}
-                                  className={cn(
-                                    "w-10 h-10 p-0 rounded-xl border-white/10 font-black transition-all",
-                                    attendance[s.id] === st && st === 'Present' && "bg-green-600 text-white shadow-lg shadow-green-600/20",
-                                    attendance[s.id] === st && st === 'Absent' && "bg-primary text-white shadow-lg shadow-primary/20",
-                                    attendance[s.id] === st && st === 'Late' && "bg-amber-600 text-white shadow-lg shadow-amber-600/20"
-                                  )}
-                                  onClick={() => isStaff && setAttendance(p => ({ ...p, [s.id]: st }))}
-                                >{st[0]}</Button>
-                              ))}
+        <Tabs defaultValue="all" onValueChange={setActiveTab} className="w-full">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8">
+            <TabsList className="bg-white/5 border border-white/10 h-16 rounded-[1.5rem] p-1 gap-1">
+              <TabsTrigger value="all" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">
+                <Users size={16} /> All Scholars
+              </TabsTrigger>
+              <TabsTrigger value="boys" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">
+                Boys
+              </TabsTrigger>
+              <TabsTrigger value="girls" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">
+                Girls
+              </TabsTrigger>
+            </TabsList>
+            <div className="relative w-full max-w-md">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+              <Input 
+                placeholder="Filter registry identities..." 
+                className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs" 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
+            <CardHeader className="p-8 border-b border-white/5 bg-white/2">
+              <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
+                <PieChart size={24} className="text-primary" /> Daily Presence Log
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {loadingStudents ? (
+                <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader className="bg-white/5">
+                      <TableRow className="border-white/5">
+                        <TableHead className="text-muted-foreground font-black uppercase text-[10px] tracking-widest px-8">Identity</TableHead>
+                        <TableHead className="text-muted-foreground font-black uppercase text-[10px] tracking-widest">Registry Status</TableHead>
+                        {isStaff && <TableHead className="text-right text-muted-foreground font-black uppercase text-[10px] tracking-widest px-8">Dispatch</TableHead>}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredStudents.map((s) => (
+                        <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                          <TableCell className="px-8 py-6">
+                            <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber}</p>
+                              <Badge variant="outline" className="text-[8px] font-black uppercase py-0 px-2 border-white/10 text-muted-foreground/50">
+                                {s.gender}
+                              </Badge>
                             </div>
                           </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-            {isStaff && students?.length ? (
-              <div className="p-8 border-t border-white/5 flex justify-end">
-                <Button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-primary/90 font-black px-12 h-16 rounded-2xl uppercase tracking-[0.2em] text-[10px] text-white shadow-xl shadow-primary/20 transition-all">
-                  {saving ? <Loader2 className="animate-spin mr-2" /> : <CheckCircle2 className="mr-2" size={18} />}
-                  Synchronize Daily Registry
-                </Button>
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
+                          <TableCell>
+                            {attendance[s.id] ? (
+                              <Badge className={cn(
+                                "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl shadow-lg",
+                                attendance[s.id] === 'Present' && "bg-green-600 shadow-green-600/20",
+                                attendance[s.id] === 'Absent' && "bg-primary shadow-primary/20",
+                                attendance[s.id] === 'Late' && "bg-amber-600 shadow-amber-600/20"
+                              )}>{attendance[s.id]}</Badge>
+                            ) : <span className="text-muted-foreground/20 text-[10px] uppercase font-black">Awaiting Record</span>}
+                          </TableCell>
+                          {isStaff && (
+                            <TableCell className="px-8 text-right">
+                              <div className="flex justify-end gap-2">
+                                {['Present', 'Absent', 'Late'].map((st) => (
+                                  <Button 
+                                    key={st}
+                                    size="sm" 
+                                    variant={attendance[s.id] === st ? 'default' : 'outline'}
+                                    className={cn(
+                                      "w-10 h-10 p-0 rounded-xl border-white/10 font-black transition-all",
+                                      attendance[s.id] === st && st === 'Present' && "bg-green-600 text-white shadow-lg shadow-green-600/20",
+                                      attendance[s.id] === st && st === 'Absent' && "bg-primary text-white shadow-lg shadow-primary/20",
+                                      attendance[s.id] === st && st === 'Late' && "bg-amber-600 text-white shadow-lg shadow-amber-600/20"
+                                    )}
+                                    onClick={() => isStaff && setAttendance(p => ({ ...p, [s.id]: st }))}
+                                  >{st[0]}</Button>
+                                ))}
+                              </div>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      ))}
+                      {filteredStudents.length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={isStaff ? 3 : 2} className="py-24 text-center">
+                            <Users size={64} className="mx-auto text-white/5 mb-6" />
+                            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No matching scholars in this section</p>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+              {isStaff && filteredStudents.length > 0 ? (
+                <div className="p-8 border-t border-white/5 flex justify-end">
+                  <Button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-primary/90 font-black px-12 h-16 rounded-2xl uppercase tracking-[0.2em] text-[10px] text-white shadow-xl shadow-primary/20 transition-all">
+                    {saving ? <Loader2 className="animate-spin mr-2" /> : <CheckCircle2 className="mr-2" size={18} />}
+                    Synchronize Daily Registry
+                  </Button>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        </Tabs>
       </div>
     </DashboardLayout>
   );
