@@ -100,6 +100,11 @@ export default function StudentsPage() {
       return;
     }
 
+    if (formData.password.length < 6) {
+      toast({ variant: "destructive", title: "Weak Security Code", description: "The password must be at least 6 characters long." });
+      return;
+    }
+
     setSaving(true);
     let secondaryApp;
 
@@ -228,7 +233,7 @@ export default function StudentsPage() {
                     </div>
                     <div className="space-y-2">
                       <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Initial Security Code (Password)</Label>
-                      <Input type="password" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="h-12 bg-white/5 border-white/10 rounded-xl font-bold" required />
+                      <Input type="password" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="h-12 bg-white/5 border-white/10 rounded-xl font-bold" required placeholder="Min 6 characters" />
                     </div>
                     <div className="space-y-2">
                       <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Roll ID</Label>
