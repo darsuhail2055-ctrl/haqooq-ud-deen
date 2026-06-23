@@ -8,11 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
-  ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp,
-  Mail, Calendar, Megaphone, CheckCircle2, XCircle, Clock, AlertCircle, Link as LinkIcon
+  ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, Wallet, 
+  Mail, Calendar, Megaphone, Clock, Link as LinkIcon, User as UserIcon
 } from 'lucide-react';
 import { collection, query, doc, where, setDoc, getDoc, limit, orderBy } from 'firebase/firestore';
-import { signOut } from 'firebase/auth';
 import { User, Student, AttendanceRecord, FeePayment, Notice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -22,7 +21,6 @@ import Link from 'next/link';
 
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
-  const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
@@ -82,12 +80,6 @@ export default function Dashboard() {
   }, [db, isStaff, todayDate]);
   const { data: todayAttendance } = useCollection<AttendanceRecord>(attendanceTodayQuery);
 
-  const paymentsMonthQuery = useMemoFirebase(() => {
-    if (!db || !isStaff || !currentMonth) return null;
-    return query(collection(db, 'payments'), where('month', '==', currentMonth));
-  }, [db, isStaff, currentMonth]);
-  const { data: monthlyPayments } = useCollection<FeePayment>(paymentsMonthQuery);
-
   // --- STUDENT / PARENT QUERIES ---
   const personalAttendanceQuery = useMemoFirebase(() => {
     if (!db || !isStudent || !user?.uid) return null;
@@ -139,12 +131,46 @@ export default function Dashboard() {
     }, { total: 0, teachers: 0, students: 0, parents: 0, admins: 0 });
   }, [allUsers]);
 
-  const staffAttendanceStats = useMemo(() => {
-    const total = studentsList?.length || 0;
-    const present = todayAttendance?.filter(a => a.status === 'Present').length || 0;
-    const absent = todayAttendance?.filter(a => a.status === 'Absent').length || 0;
-    const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
-    return { total, present, absent, percentage };
+  const detailedAttendanceStats = useMemo(() => {
+    if (!studentsList) return null;
+    
+    const stats = {
+      total: studentsList.length,
+      present: 0,
+      absent: 0,
+      late: 0,
+      boys: { total: 0, present: 0, absent: 0, late: 0 },
+      girls: { total: 0, present: 0, absent: 0, late: 0 },
+    };
+
+    // Pre-map scholars by ID for performance
+    const studentMap = new Map(studentsList.map(s => [s.id, s]));
+
+    studentsList.forEach(s => {
+      if (s.gender === 'Male') stats.boys.total++;
+      else if (s.gender === 'Female') stats.girls.total++;
+    });
+
+    todayAttendance?.forEach(a => {
+      const s = studentMap.get(a.studentId);
+      if (!s) return;
+
+      if (a.status === 'Present') {
+        stats.present++;
+        if (s.gender === 'Male') stats.boys.present++;
+        else if (s.gender === 'Female') stats.girls.present++;
+      } else if (a.status === 'Absent') {
+        stats.absent++;
+        if (s.gender === 'Male') stats.boys.absent++;
+        else if (s.gender === 'Female') stats.girls.absent++;
+      } else if (a.status === 'Late') {
+        stats.late++;
+        if (s.gender === 'Male') stats.boys.late++;
+        else if (s.gender === 'Female') stats.girls.late++;
+      }
+    });
+
+    return stats;
   }, [studentsList, todayAttendance]);
 
   const performRepair = useCallback(() => {
@@ -218,17 +244,36 @@ export default function Dashboard() {
         </div>
 
         {/* --- STAFF DASHBOARD --- */}
-        {isStaff && (
+        {isStaff && detailedAttendanceStats && (
           <>
             <section className="space-y-6">
               <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
                 <Activity className="text-primary" /> Daily Presence Logs
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
-                <StatCard title="Total Students" value={staffAttendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-950/40 border-white/5 shadow-2xl" />
-                <StatCard title="Present Today" value={staffAttendanceStats.present.toString()} label="Daily Presence" icon={<ShieldCheck />} color="bg-green-600/10 border-green-600/20 shadow-green-600/5" iconColor="text-green-500" />
-                <StatCard title="Absent Today" value={staffAttendanceStats.absent.toString()} label="Missing Units" icon={<ShieldAlert />} color="bg-primary/10 border-primary/20 shadow-primary/5" iconColor="text-primary" />
-                <StatCard title="Presence Rate" value={`${staffAttendanceStats.percentage}%`} label="Institutional %" icon={<PieChart />} color="bg-zinc-950/40 border-white/5 shadow-2xl" iconColor="text-amber-500" />
+                <StatCard title="Total Students" value={detailedAttendanceStats.total.toString()} label="Enrollment" icon={<Users />} color="bg-zinc-950/40 border-white/5" />
+                <StatCard title="Present Today" value={detailedAttendanceStats.present.toString()} label="Registry" icon={<ShieldCheck />} color="bg-green-600/10 border-green-600/20" iconColor="text-green-500" />
+                <StatCard title="Absent Today" value={detailedAttendanceStats.absent.toString()} label="Missing Units" icon={<ShieldAlert />} color="bg-primary/10 border-primary/20" iconColor="text-primary" />
+                <StatCard title="Late Scholars" value={detailedAttendanceStats.late.toString()} label="Timing Audit" icon={<Clock />} color="bg-amber-600/10 border-amber-600/20" iconColor="text-amber-500" />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <GenderStatCard 
+                  title="Boys Presence Registry" 
+                  total={detailedAttendanceStats.boys.total}
+                  present={detailedAttendanceStats.boys.present}
+                  absent={detailedAttendanceStats.boys.absent}
+                  late={detailedAttendanceStats.boys.late}
+                  gender="Male"
+                />
+                <GenderStatCard 
+                  title="Girls Presence Registry" 
+                  total={detailedAttendanceStats.girls.total}
+                  present={detailedAttendanceStats.girls.present}
+                  absent={detailedAttendanceStats.girls.absent}
+                  late={detailedAttendanceStats.girls.late}
+                  gender="Female"
+                />
               </div>
             </section>
 
@@ -279,7 +324,9 @@ export default function Dashboard() {
                             </div>
                             <Badge className={cn(
                               "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl",
-                              a.status === 'Present' ? "bg-green-600/10 text-green-500 border-green-600/20" : "bg-primary/10 text-primary border-primary/20"
+                              a.status === 'Present' ? "bg-green-600/10 text-green-500 border-green-600/20" : 
+                              a.status === 'Late' ? "bg-amber-600/10 text-amber-500 border-amber-600/20" :
+                              "bg-primary/10 text-primary border-primary/20"
                             )}>{a.status}</Badge>
                           </div>
                         ))}
@@ -359,7 +406,6 @@ export default function Dashboard() {
                           </div>
                         </CardHeader>
                         <CardContent className="p-10 space-y-10">
-                          {/* Attendance Detail */}
                           <div className="space-y-4">
                             <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
                               <Activity size={14} className="text-primary" /> Presence Registry
@@ -380,7 +426,6 @@ export default function Dashboard() {
                             </div>
                           </div>
 
-                          {/* Fee Detail */}
                           <div className="space-y-4">
                             <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
                               <Wallet size={14} className="text-primary" /> Financial Registry
@@ -404,7 +449,6 @@ export default function Dashboard() {
                             </div>
                           </div>
 
-                          {/* Recent Activity Mini-Feed */}
                           <div className="space-y-4 pt-6 border-t border-white/5">
                             <p className="text-[9px] font-black uppercase text-muted-foreground tracking-widest italic">Recent Handshakes</p>
                             <div className="space-y-3">
@@ -413,7 +457,8 @@ export default function Dashboard() {
                                   <span className="text-[10px] font-black uppercase text-white tracking-tighter">{a.date}</span>
                                   <span className={cn(
                                     "text-[9px] font-black uppercase",
-                                    a.status === 'Present' ? "text-green-500" : "text-primary"
+                                    a.status === 'Present' ? "text-green-500" : 
+                                    a.status === 'Late' ? "text-amber-500" : "text-primary"
                                   )}>{a.status}</span>
                                 </div>
                               ))}
@@ -427,51 +472,31 @@ export default function Dashboard() {
                 </div>
               )}
             </section>
-
-            <section className="space-y-6">
-              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                <Megaphone className="text-primary" /> Institutional Feeds
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {recentNotices?.map(notice => (
-                  <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8">
-                    <div className="flex justify-between items-start mb-4">
-                      <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
-                      <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{notice.date}</span>
-                    </div>
-                    <h3 className="font-black text-white uppercase italic text-lg mb-2">{notice.title}</h3>
-                    <p className="text-[11px] text-muted-foreground font-medium leading-relaxed">{notice.content}</p>
-                  </Card>
-                ))}
-              </div>
-            </section>
           </div>
         )}
 
-        {/* --- COMMON NOTICES (Simplified for Staff) --- */}
-        {isStaff && (
-          <section className="space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                <Megaphone className="text-primary" /> Institutional Feeds
-              </h2>
-              <Link href="/notices" className="text-[10px] font-black uppercase text-primary hover:underline tracking-widest">View All</Link>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {recentNotices?.map(notice => (
-                <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 hover:bg-white/5 transition-colors cursor-pointer group">
-                  <div className="flex justify-between items-start mb-4">
-                    <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
-                    <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{notice.date}</span>
-                  </div>
-                  <h3 className="font-black text-white uppercase italic text-lg mb-2 group-hover:text-primary transition-colors">{notice.title}</h3>
-                  <p className="text-[11px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
-                </Card>
-              ))}
-              {!recentNotices?.length && <p className="text-muted-foreground text-[10px] font-black uppercase tracking-widest opacity-20">No recent announcements</p>}
-            </div>
-          </section>
-        )}
+        {/* --- COMMON NOTICES --- */}
+        <section className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+              <Megaphone className="text-primary" /> Institutional Feeds
+            </h2>
+            <Link href="/notices" className="text-[10px] font-black uppercase text-primary hover:underline tracking-widest">View All</Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {recentNotices?.map(notice => (
+              <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 hover:bg-white/5 transition-colors cursor-pointer group">
+                <div className="flex justify-between items-start mb-4">
+                  <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
+                  <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{notice.date}</span>
+                </div>
+                <h3 className="font-black text-white uppercase italic text-lg mb-2 group-hover:text-primary transition-colors">{notice.title}</h3>
+                <p className="text-[11px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
+              </Card>
+            ))}
+            {!recentNotices?.length && <p className="text-muted-foreground text-[10px] font-black uppercase tracking-widest opacity-20">No recent announcements</p>}
+          </div>
+        </section>
       </div>
     </DashboardLayout>
   );
@@ -479,17 +504,58 @@ export default function Dashboard() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2rem] md:rounded-[2.5rem] overflow-hidden transition-all hover:scale-[1.02] active:scale-95 duration-300", color)}>
-      <CardContent className="p-6 md:p-10">
-        <div className="flex justify-between items-start mb-6 md:mb-8">
-          <div className={cn("p-3 md:p-4 rounded-xl md:rounded-2xl bg-white/5", iconColor || "text-white shadow-inner")}>
+    <Card className={cn("rounded-[2rem] overflow-hidden transition-all hover:scale-[1.02] active:scale-95 duration-300", color)}>
+      <CardContent className="p-6 md:p-8">
+        <div className="flex justify-between items-start mb-6">
+          <div className={cn("p-3 rounded-xl bg-white/5", iconColor || "text-white")}>
             {icon}
           </div>
-          <p className="text-[8px] md:text-[9px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
+          <p className="text-[8px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
         </div>
-        <div className="space-y-1 md:space-y-2">
-          <p className="text-[9px] md:text-[10px] font-black uppercase tracking-widest opacity-70">{title}</p>
-          <p className="text-3xl md:text-4xl font-black italic tracking-tighter leading-none">{value}</p>
+        <div className="space-y-1">
+          <p className="text-[9px] font-black uppercase tracking-widest opacity-70">{title}</p>
+          <p className="text-3xl font-black italic tracking-tighter leading-none">{value}</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function GenderStatCard({ title, total, present, absent, late, gender }: { title: string, total: number, present: number, absent: number, late: number, gender: 'Male' | 'Female' }) {
+  return (
+    <Card className="bg-zinc-950/60 border-white/5 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
+      <CardHeader className="p-8 border-b border-white/5 bg-white/2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-lg font-black text-white italic uppercase tracking-tight flex items-center gap-4">
+            <Activity className={cn("text-primary", gender === 'Female' ? "text-pink-500" : "text-blue-500")} size={20} /> 
+            {title}
+          </CardTitle>
+          <Badge variant="outline" className="border-white/10 text-[9px] uppercase font-black px-4 rounded-xl">
+            {total} Total
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="p-8">
+        <div className="grid grid-cols-3 gap-6">
+          <div className="space-y-2 text-center">
+            <p className="text-[8px] font-black uppercase text-green-500 tracking-widest">Present</p>
+            <p className="text-3xl font-black text-white italic">{present}</p>
+          </div>
+          <div className="space-y-2 text-center border-x border-white/5">
+            <p className="text-[8px] font-black uppercase text-primary tracking-widest">Absent</p>
+            <p className="text-3xl font-black text-white italic">{absent}</p>
+          </div>
+          <div className="space-y-2 text-center">
+            <p className="text-[8px] font-black uppercase text-amber-500 tracking-widest">Late</p>
+            <p className="text-3xl font-black text-white italic">{late}</p>
+          </div>
+        </div>
+        <div className="mt-8 pt-8 border-t border-white/5 flex items-center justify-between">
+           <p className="text-[9px] font-black uppercase text-muted-foreground tracking-widest italic opacity-40">Presence Integrity Registry</p>
+           <Badge className={cn(
+             "font-black text-[10px] uppercase",
+             gender === 'Female' ? "bg-pink-600/10 text-pink-500" : "bg-blue-600/10 text-blue-500"
+           )}>{gender}</Badge>
         </div>
       </CardContent>
     </Card>
