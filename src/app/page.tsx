@@ -21,6 +21,18 @@ import { cn } from '@/lib/utils';
 
 const PRIMARY_ADMIN_EMAIL = 'darsuhail2055@gmail.com';
 
+// Approved Teacher Registry: Only these emails can be granted the Teacher role automatically
+const APPROVED_TEACHERS = [
+  'zakirhussainshah123@gmail.com',
+  'mujeeb123@gmail.com',
+  'darsuhail123@gmail.com',
+  'daina123@gmail.com',
+  'raqeeb123@gmail.com',
+  'junaid123@gmail.com',
+  'uzair123@gmail.com',
+  'zikran123@gmail.com'
+];
+
 export default function LoginPage() {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -90,10 +102,19 @@ export default function LoginPage() {
   const finalizeSignup = async () => {
     if (!auth || !db) return;
     try {
+      // Identity Check: Enforce Role Assignment based on Approval Registry
+      let finalRole: Role = role;
+      const normalizedEmail = email.toLowerCase();
+      
+      if (normalizedEmail === PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+        finalRole = 'PRIMARY_ADMIN';
+      } else if (APPROVED_TEACHERS.includes(normalizedEmail)) {
+        finalRole = 'TEACHER';
+      }
+
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const firebaseUser = userCredential.user;
       
-      const finalRole = email.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase() ? 'PRIMARY_ADMIN' : role;
       let linkedStudentIds: string[] = [];
       const batch = writeBatch(db);
 
@@ -111,8 +132,8 @@ export default function LoginPage() {
       const userProfile: User = {
         id: firebaseUser.uid,
         name: name || 'Institutional Member',
-        email: email.toLowerCase(),
-        role: finalRole as any,
+        email: normalizedEmail,
+        role: finalRole,
         status: 'Active',
         gender: finalRole === 'STUDENT' ? (gender || 'Male') : null,
         phone: (finalRole === 'TEACHER' || finalRole === 'PARENT') ? (phone || null) : null,
@@ -127,7 +148,7 @@ export default function LoginPage() {
         const studentRecord: Student = {
           id: firebaseUser.uid,
           name,
-          email: email.toLowerCase(),
+          email: normalizedEmail,
           className: className || 'Pending Enrollment',
           rollNumber: rollNumber || `S-${Date.now().toString().slice(-4)}`,
           gender: gender || 'Male',
@@ -138,14 +159,16 @@ export default function LoginPage() {
         batch.set(doc(db, 'parents', firebaseUser.uid), {
           id: firebaseUser.uid,
           name,
-          email: email.toLowerCase(),
+          email: normalizedEmail,
           phone: phone || null,
           studentIds: linkedStudentIds,
         });
       }
 
       await batch.commit();
-      toast({ title: "Registry Created", description: "Your institutional profile is now active." });
+      
+      const roleMsg = finalRole === 'TEACHER' ? "Teacher Registry Verified" : "Registry Created";
+      toast({ title: roleMsg, description: "Your institutional profile is now active." });
       router.push('/dashboard');
     } catch (err: any) {
       setError(err.message || "Failed to establish registry profile.");
@@ -230,20 +253,23 @@ export default function LoginPage() {
 
             {mode === 'signup' && (
               <div className="space-y-6 pt-6 border-t border-white/5 animate-in slide-in-from-bottom-2">
-                <div className="space-y-3">
-                  <Label className="text-[10px] font-black uppercase tracking-widest text-primary">Institutional Role</Label>
-                  <RadioGroup value={role} onValueChange={(v) => setRole(v as Role)} className="grid grid-cols-3 gap-3">
-                    {['STUDENT', 'PARENT', 'TEACHER'].map((r) => (
-                      <div key={r} className={cn(
-                        "flex items-center space-x-2 border rounded-xl p-3 cursor-pointer transition-all",
-                        role === r ? "border-primary bg-primary/10" : "border-white/5 bg-white/5 hover:bg-white/10"
-                      )}>
-                        <RadioGroupItem value={r} id={`r-${r}`} />
-                        <Label htmlFor={`r-${r}`} className="font-black text-[8px] uppercase tracking-widest text-white">{r}</Label>
-                      </div>
-                    ))}
-                  </RadioGroup>
-                </div>
+                {/* Role selection is hidden if the email is an approved teacher or admin */}
+                {!APPROVED_TEACHERS.includes(email.toLowerCase()) && email.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase() && (
+                  <div className="space-y-3">
+                    <Label className="text-[10px] font-black uppercase tracking-widest text-primary">Institutional Role</Label>
+                    <RadioGroup value={role} onValueChange={(v) => setRole(v as Role)} className="grid grid-cols-3 gap-3">
+                      {['STUDENT', 'PARENT', 'TEACHER'].map((r) => (
+                        <div key={r} className={cn(
+                          "flex items-center space-x-2 border rounded-xl p-3 cursor-pointer transition-all",
+                          role === r ? "border-primary bg-primary/10" : "border-white/5 bg-white/5 hover:bg-white/10"
+                        )}>
+                          <RadioGroupItem value={r} id={`r-${r}`} />
+                          <Label htmlFor={`r-${r}`} className="font-black text-[8px] uppercase tracking-widest text-white">{r}</Label>
+                        </div>
+                      ))}
+                    </RadioGroup>
+                  </div>
+                )}
 
                 <div className="space-y-4">
                   <div className="space-y-2">
@@ -251,7 +277,7 @@ export default function LoginPage() {
                     <Input value={name} onChange={(e) => setName(e.target.value)} required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold text-white uppercase" />
                   </div>
 
-                  {role === 'STUDENT' && (
+                  {role === 'STUDENT' && !APPROVED_TEACHERS.includes(email.toLowerCase()) && email.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase() && (
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Grade</Label>
@@ -264,17 +290,17 @@ export default function LoginPage() {
                     </div>
                   )}
 
-                  {role === 'PARENT' && (
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Child Roll ID (Linkage)</Label>
-                      <Input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search Roll ID..." className="h-12 bg-white/5 border-white/10 rounded-xl font-bold" />
-                    </div>
-                  )}
-
-                  {role === 'TEACHER' && (
+                  {(role === 'PARENT' || role === 'TEACHER' || APPROVED_TEACHERS.includes(email.toLowerCase())) && (
                     <div className="space-y-2">
                       <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Contact Phone</Label>
                       <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="555-0123" required className="h-12 bg-white/5 border-white/10 rounded-xl font-bold uppercase" />
+                    </div>
+                  )}
+
+                  {role === 'PARENT' && !APPROVED_TEACHERS.includes(email.toLowerCase()) && (
+                    <div className="space-y-2">
+                      <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Child Roll ID (Linkage)</Label>
+                      <Input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search Roll ID..." className="h-12 bg-white/5 border-white/10 rounded-xl font-bold" />
                     </div>
                   )}
                 </div>
