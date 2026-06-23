@@ -8,12 +8,12 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Loader2, AlertCircle, Mail, Code2, ShieldCheck } from 'lucide-react';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
-import { doc, getDoc, writeBatch, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, writeBatch, collection, query, where, getDocs, setDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Role, Gender, User, Student } from '@/lib/types';
+import { Role, Gender, User, Student, AuditLog } from '@/lib/types';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Logo } from '@/components/brand/Logo';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 
 const PRIMARY_ADMIN_EMAIL = 'darsuhail2055@gmail.com';
 
-// Approved Teacher Registry: Only these emails can be granted the Teacher role automatically
+// Approved Teacher Registry: Only these emails can be granted the Teacher role
 const APPROVED_TEACHERS = [
   'zakirhussainshah123@gmail.com',
   'mujeeb123@gmail.com',
@@ -63,6 +63,21 @@ export default function LoginPage() {
     }
   }, [user, userLoading, router]);
 
+  const createAuditLog = (action: string, targetId: string, targetEmail: string) => {
+    if (!db) return;
+    const logId = `log_${Date.now()}`;
+    const logData: AuditLog = {
+      id: logId,
+      actorId: 'system_unauth',
+      actorName: 'Unauthenticated System',
+      targetId: targetId,
+      targetEmail: targetEmail,
+      action,
+      timestamp: new Date().toISOString()
+    };
+    setDoc(doc(db, 'logs', logId), logData);
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!auth || !db) return;
@@ -102,14 +117,23 @@ export default function LoginPage() {
   const finalizeSignup = async () => {
     if (!auth || !db) return;
     try {
-      // Identity Check: Enforce Role Assignment based on Approval Registry
-      let finalRole: Role = role;
       const normalizedEmail = email.toLowerCase();
-      
-      if (normalizedEmail === PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+      const isApprovedTeacher = APPROVED_TEACHERS.includes(normalizedEmail);
+      const isPrimaryAdmin = normalizedEmail === PRIMARY_ADMIN_EMAIL.toLowerCase();
+
+      let finalRole: Role = role;
+
+      // Enforcement Logic
+      if (isPrimaryAdmin) {
         finalRole = 'PRIMARY_ADMIN';
-      } else if (APPROVED_TEACHERS.includes(normalizedEmail)) {
+      } else if (isApprovedTeacher) {
         finalRole = 'TEACHER';
+      } else if (role === 'TEACHER') {
+        const msg = "Teacher role is restricted to approved accounts only.";
+        setError(msg);
+        createAuditLog("Rejected Teacher Role Attempt", "N/A", normalizedEmail);
+        setLoading(false);
+        return;
       }
 
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -167,6 +191,10 @@ export default function LoginPage() {
 
       await batch.commit();
       
+      if (finalRole === 'TEACHER') {
+        createAuditLog("Teacher Role Authorized", firebaseUser.uid, normalizedEmail);
+      }
+
       const roleMsg = finalRole === 'TEACHER' ? "Teacher Registry Verified" : "Registry Created";
       toast({ title: roleMsg, description: "Your institutional profile is now active." });
       router.push('/dashboard');
@@ -253,7 +281,6 @@ export default function LoginPage() {
 
             {mode === 'signup' && (
               <div className="space-y-6 pt-6 border-t border-white/5 animate-in slide-in-from-bottom-2">
-                {/* Role selection is hidden if the email is an approved teacher or admin */}
                 {!APPROVED_TEACHERS.includes(email.toLowerCase()) && email.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase() && (
                   <div className="space-y-3">
                     <Label className="text-[10px] font-black uppercase tracking-widest text-primary">Institutional Role</Label>
