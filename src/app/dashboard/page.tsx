@@ -3,13 +3,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc, useAuth } from '@/firebase';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, LogOut, Wallet, TrendingUp,
-  Mail, Calendar, Megaphone
+  Mail, Calendar, Megaphone, CheckCircle2, XCircle, Clock, AlertCircle
 } from 'lucide-react';
 import { collection, query, doc, where, setDoc, getDoc, limit, orderBy } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
@@ -43,11 +43,9 @@ export default function Dashboard() {
   
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
 
-  // Hardened Watchdog: Trigger if still loading or if data is missing after 10s
   useEffect(() => {
     const timer = setTimeout(() => {
       if (userLoading || profileLoading || (!profileData && !profileLoading)) {
-        console.warn("Institutional Dashboard handshake timed out. Activating restoration UI.");
         setShowTimeoutUI(true);
       }
     }, 10000);
@@ -93,7 +91,7 @@ export default function Dashboard() {
   // --- STUDENT / PARENT QUERIES ---
   const personalAttendanceQuery = useMemoFirebase(() => {
     if (!db || !isStudent || !user?.uid) return null;
-    return query(collection(db, 'attendance'), where('studentId', '==', user?.uid));
+    return query(collection(db, 'attendance'), where('studentId', '==', user?.uid), orderBy('date', 'desc'), limit(20));
   }, [db, isStudent, user?.uid]);
   const { data: studentAttendance } = useCollection<AttendanceRecord>(personalAttendanceQuery);
 
@@ -111,7 +109,7 @@ export default function Dashboard() {
 
   const parentAttendanceQuery = useMemoFirebase(() => {
     if (!db || !isParent || !profileData?.studentIds?.length) return null;
-    return query(collection(db, 'attendance'), where('studentId', 'in', profileData.studentIds));
+    return query(collection(db, 'attendance'), where('studentId', 'in', profileData.studentIds), orderBy('date', 'desc'));
   }, [db, isParent, profileData?.studentIds]);
   const { data: childrenAttendance } = useCollection<AttendanceRecord>(parentAttendanceQuery);
 
@@ -148,21 +146,6 @@ export default function Dashboard() {
     const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
     return { total, present, absent, percentage };
   }, [studentsList, todayAttendance]);
-
-  const studentStats = useMemo(() => {
-    const total = studentAttendance?.length || 0;
-    const present = studentAttendance?.filter(a => a.status === 'Present').length || 0;
-    const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
-    const currentPayment = studentFee?.[0];
-    return { percentage, feeStatus: currentPayment?.status || 'Unpaid', feePaid: currentPayment?.amountPaid || 0 };
-  }, [studentAttendance, studentFee]);
-
-  const parentStats = useMemo(() => {
-    const totalChildren = childrenList?.length || 0;
-    const totalPaid = childrenFees?.reduce((acc, f) => acc + (f.amountPaid || 0), 0) || 0;
-    const expected = totalChildren * BASE_FEE;
-    return { totalChildren, totalPaid, expected };
-  }, [childrenList, childrenFees]);
 
   const performRepair = useCallback(() => {
     if (!user || !db || isRepairingRef.current) return;
@@ -201,7 +184,6 @@ export default function Dashboard() {
         <Loader2 className="animate-spin text-primary" size={64} />
         <div className="text-center space-y-2">
           <p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">Establishing Identity Handshake...</p>
-          <p className="text-[8px] text-muted-foreground/40 font-bold uppercase tracking-widest">Awaiting Institutional Verification</p>
         </div>
       </div>
     );
@@ -213,14 +195,11 @@ export default function Dashboard() {
         <ShieldAlert className="text-primary animate-pulse" size={80} />
         <div className="space-y-4 max-w-sm">
           <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Timeout</h2>
-          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The institutional registry could not verify your session. Re-Sync or Logout.</p>
+          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The institutional registry could not verify your session.</p>
           <div className="flex flex-col gap-3 pt-4">
             <Button onClick={performRepair} disabled={isSyncing} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20 transition-all">
               {isSyncing ? <Loader2 className="animate-spin mr-2" /> : <RefreshCw className="mr-2" size={16} />}
               Authorize Identity Restoration
-            </Button>
-            <Button variant="ghost" className="text-muted-foreground font-black uppercase tracking-widest text-[10px]" onClick={() => signOut(auth!)}>
-              <LogOut className="mr-2" size={14} /> Exit Session
             </Button>
           </div>
         </div>
@@ -272,54 +251,207 @@ export default function Dashboard() {
 
         {/* --- STUDENT DASHBOARD --- */}
         {isStudent && (
-          <section className="space-y-6">
-            <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-              <PieChart className="text-primary" /> Academic Snapshot
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              <StatCard title="Attendance Rate" value={`${studentStats.percentage}%`} label="Personal History" icon={<Activity />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
-              <StatCard title="Fee Status" value={studentStats.feeStatus} label={currentMonth} icon={<Wallet />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
-              <StatCard title="Amount Paid" value={`₹${studentStats.feePaid}`} label="Compliance" icon={<TrendingUp />} color="bg-primary text-white shadow-xl shadow-primary/20" />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="lg:col-span-2 space-y-8">
+              <section className="space-y-6">
+                <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                  <Activity className="text-primary" /> Academic Snapshot
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <StatCard title="Presence Rate" value={`${Math.round((studentAttendance?.filter(a => a.status === 'Present').length || 0) / (studentAttendance?.length || 1) * 100)}%`} label="Personal History" icon={<PieChart />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
+                  <StatCard title="Financial Status" value={studentFee?.[0]?.status || 'Unpaid'} label={currentMonth} icon={<Wallet />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
+                </div>
+              </section>
+
+              <section className="space-y-6">
+                <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                  <Clock className="text-primary" /> Recent Registry
+                </h2>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] overflow-hidden">
+                  <div className="p-0">
+                    {studentAttendance?.length ? (
+                      <div className="divide-y divide-white/5">
+                        {studentAttendance.map(a => (
+                          <div key={a.id} className="p-6 flex items-center justify-between">
+                            <div className="flex items-center gap-4">
+                              <Calendar size={18} className="text-primary opacity-40" />
+                              <p className="text-xs font-black uppercase text-white tracking-widest">{a.date}</p>
+                            </div>
+                            <Badge className={cn(
+                              "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl",
+                              a.status === 'Present' ? "bg-green-600/10 text-green-500 border-green-600/20" : "bg-primary/10 text-primary border-primary/20"
+                            )}>{a.status}</Badge>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-12 text-center opacity-20">
+                        <Activity size={48} className="mx-auto mb-4" />
+                        <p className="text-[10px] font-black uppercase tracking-widest">No recent records found</p>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              </section>
             </div>
-          </section>
+
+            <div className="space-y-8">
+              <section className="space-y-6">
+                <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                  <Megaphone className="text-primary" /> Latest Notices
+                </h2>
+                <div className="space-y-4">
+                  {recentNotices?.map(notice => (
+                    <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-3xl p-6">
+                      <p className="text-[8px] font-black uppercase text-primary tracking-widest mb-2">{notice.date}</p>
+                      <h3 className="text-sm font-black text-white uppercase italic mb-2">{notice.title}</h3>
+                      <p className="text-[11px] text-muted-foreground line-clamp-2">{notice.content}</p>
+                    </Card>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </div>
         )}
 
         {/* --- PARENT DASHBOARD --- */}
         {isParent && (
+          <div className="space-y-12">
+            <section className="space-y-6">
+              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                <Heart className="text-primary" /> Family Stewardship
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {childrenList?.map(child => {
+                  const childAttendance = childrenAttendance?.filter(a => a.studentId === child.id) || [];
+                  const presentCount = childAttendance.filter(a => a.status === 'Present').length;
+                  const absentCount = childAttendance.filter(a => a.status === 'Absent').length;
+                  const attendanceRate = childAttendance.length > 0 ? Math.round((presentCount / childAttendance.length) * 100) : 0;
+                  
+                  const childFee = childrenFees?.find(f => f.studentId === child.id);
+                  const paidAmount = childFee?.amountPaid || 0;
+                  const balance = Math.max(0, BASE_FEE - paidAmount);
+
+                  return (
+                    <Card key={child.id} className="bg-zinc-950/60 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
+                      <CardHeader className="p-10 border-b border-white/5 bg-white/2">
+                        <div className="flex items-center gap-6">
+                          <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+                            <GraduationCap size={32} />
+                          </div>
+                          <div>
+                            <CardTitle className="text-2xl font-black text-white italic uppercase tracking-tighter">{child.name}</CardTitle>
+                            <CardDescription className="text-[10px] font-black uppercase text-primary tracking-widest">Roll ID: {child.rollNumber}</CardDescription>
+                          </div>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-10 space-y-10">
+                        {/* Attendance Detail */}
+                        <div className="space-y-4">
+                          <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
+                            <Activity size={14} className="text-primary" /> Presence Registry
+                          </h4>
+                          <div className="grid grid-cols-3 gap-4">
+                            <div className="p-4 bg-white/5 rounded-2xl text-center">
+                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Present</p>
+                              <p className="text-xl font-black text-green-500">{presentCount}</p>
+                            </div>
+                            <div className="p-4 bg-white/5 rounded-2xl text-center">
+                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Absent</p>
+                              <p className="text-xl font-black text-primary">{absentCount}</p>
+                            </div>
+                            <div className="p-4 bg-primary rounded-2xl text-center shadow-lg shadow-primary/20">
+                              <p className="text-[8px] font-black text-white/70 uppercase mb-1">Rate</p>
+                              <p className="text-xl font-black text-white">{attendanceRate}%</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Fee Detail */}
+                        <div className="space-y-4">
+                          <h4 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-2">
+                            <Wallet size={14} className="text-primary" /> Financial Registry
+                          </h4>
+                          <div className="grid grid-cols-2 gap-4">
+                            <div className="p-6 bg-white/5 rounded-2xl border border-white/5">
+                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Settled</p>
+                              <p className="text-2xl font-black text-white italic">₹{paidAmount}</p>
+                              <Badge className="mt-4 bg-green-600/10 text-green-500 border-green-600/20 text-[8px] font-black uppercase">{childFee?.status || 'Unpaid'}</Badge>
+                            </div>
+                            <div className="p-6 bg-white/5 rounded-2xl border border-white/5">
+                              <p className="text-[8px] font-black text-muted-foreground uppercase mb-1">Balance</p>
+                              <p className="text-2xl font-black text-primary italic">₹{balance}</p>
+                              <p className="text-[8px] font-black uppercase text-muted-foreground mt-4 opacity-40">Due: {currentMonth}</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Recent Activity Mini-Feed */}
+                        <div className="space-y-4 pt-6 border-t border-white/5">
+                          <p className="text-[9px] font-black uppercase text-muted-foreground tracking-widest italic">Recent Handshakes</p>
+                          <div className="space-y-3">
+                            {childAttendance.slice(0, 3).map(a => (
+                              <div key={a.id} className="flex items-center justify-between opacity-70">
+                                <span className="text-[10px] font-black uppercase text-white tracking-tighter">{a.date}</span>
+                                <span className={cn(
+                                  "text-[9px] font-black uppercase",
+                                  a.status === 'Present' ? "text-green-500" : "text-primary"
+                                )}>{a.status}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="space-y-6">
+              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                <Megaphone className="text-primary" /> Institutional Feeds
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {recentNotices?.map(notice => (
+                  <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8">
+                    <div className="flex justify-between items-start mb-4">
+                      <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
+                      <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{notice.date}</span>
+                    </div>
+                    <h3 className="font-black text-white uppercase italic text-lg mb-2">{notice.title}</h3>
+                    <p className="text-[11px] text-muted-foreground font-medium leading-relaxed">{notice.content}</p>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* --- COMMON NOTICES (Simplified for Staff) --- */}
+        {isStaff && (
           <section className="space-y-6">
-            <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-              <Heart className="text-primary" /> Family Overview
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              <StatCard title="Linked Scholars" value={parentStats.totalChildren.toString()} label="Dependents" icon={<GraduationCap />} color="bg-zinc-950/40 border-white/5" iconColor="text-blue-500" />
-              <StatCard title="Family Settlement" value={`₹${parentStats.totalPaid}`} label="Total Paid" icon={<Wallet />} color="bg-primary text-white shadow-xl shadow-primary/20" />
-              <StatCard title="Monthly Expected" value={`₹${parentStats.expected}`} label="Current Dues" icon={<Activity />} color="bg-zinc-950/40 border-white/5" iconColor="text-amber-500" />
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                <Megaphone className="text-primary" /> Institutional Feeds
+              </h2>
+              <Link href="/notices" className="text-[10px] font-black uppercase text-primary hover:underline tracking-widest">View All</Link>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {recentNotices?.map(notice => (
+                <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 hover:bg-white/5 transition-colors cursor-pointer group">
+                  <div className="flex justify-between items-start mb-4">
+                    <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
+                    <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{notice.date}</span>
+                  </div>
+                  <h3 className="font-black text-white uppercase italic text-lg mb-2 group-hover:text-primary transition-colors">{notice.title}</h3>
+                  <p className="text-[11px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
+                </Card>
+              ))}
+              {!recentNotices?.length && <p className="text-muted-foreground text-[10px] font-black uppercase tracking-widest opacity-20">No recent announcements</p>}
             </div>
           </section>
         )}
-
-        {/* --- RECENT NOTICES (Common for all) --- */}
-        <section className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-              <Megaphone className="text-primary" /> Institutional Feeds
-            </h2>
-            <Link href="/notices" className="text-[10px] font-black uppercase text-primary hover:underline tracking-widest">View All</Link>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {recentNotices?.map(notice => (
-              <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 hover:bg-white/5 transition-colors cursor-pointer group">
-                <div className="flex justify-between items-start mb-4">
-                  <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
-                  <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{notice.date}</span>
-                </div>
-                <h3 className="font-black text-white uppercase italic text-lg mb-2 group-hover:text-primary transition-colors">{notice.title}</h3>
-                <p className="text-[11px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
-              </Card>
-            ))}
-            {!recentNotices?.length && <p className="text-muted-foreground text-[10px] font-black uppercase tracking-widest opacity-20">No recent announcements</p>}
-          </div>
-        </section>
       </div>
     </DashboardLayout>
   );
