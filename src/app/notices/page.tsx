@@ -7,7 +7,7 @@ import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Megaphone, Plus, Calendar, User, Search, Loader2, Trash2 } from 'lucide-react';
+import { Megaphone, Plus, Calendar, User, Search, Loader2, Trash2, AlertCircle } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { collection, query, orderBy, doc, setDoc, deleteDoc } from 'firebase/firestore';
@@ -29,9 +29,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 export default function NoticesPage() {
-  const { user } = useUser();
+  const { user, loading: authLoading } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
@@ -48,23 +49,27 @@ export default function NoticesPage() {
     if (!db || !user) return null;
     return doc(db, 'users', user.uid);
   }, [db, user]);
-  const { data: profileData } = useDoc<UserType>(profileDocRef);
+  
+  const { data: profileData, loading: profileLoading } = useDoc<UserType>(profileDocRef);
 
-  const isAdmin = profileData?.role === 'PRIMARY_ADMIN' || profileData?.role === 'SUB_ADMIN';
-  const isTeacher = profileData?.role === 'TEACHER';
-  const canPost = isAdmin || isTeacher;
-
+  // Hardened Query Gating: Wait for profileData to avoid permission race conditions
   const noticesQuery = useMemoFirebase(() => {
     if (!db || !user || !profileData) return null;
     return query(collection(db, 'notices'), orderBy('date', 'desc'));
   }, [db, user, !!profileData]);
 
-  const { data: notices, loading: loadingNotices } = useCollection<Notice>(noticesQuery);
+  const { data: notices, loading: loadingNotices, error: queryError } = useCollection<Notice>(noticesQuery);
+
+  const isAdmin = profileData?.role === 'PRIMARY_ADMIN';
+  const isTeacher = profileData?.role === 'TEACHER';
+  const canPost = isAdmin || isTeacher;
 
   const filteredNotices = (notices || []).filter(n => {
     const matchesSearch = n.title?.toLowerCase().includes(searchTerm.toLowerCase()) || 
                           n.content?.toLowerCase().includes(searchTerm.toLowerCase());
     if (!matchesSearch) return false;
+    
+    // UI Filtering based on audience
     if (isAdmin) return true;
     if (n.audience === 'ALL') return true;
     if (Array.isArray(n.audience)) {
@@ -114,6 +119,15 @@ export default function NoticesPage() {
       .finally(() => setDeleteConfirmId(null));
   };
 
+  if (authLoading || profileLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-black gap-6">
+        <Loader2 className="animate-spin text-primary" size={64} />
+        <p className="text-[10px] font-black uppercase tracking-[0.4em] animate-pulse">Syncing Broadcast Registry...</p>
+      </div>
+    );
+  }
+
   if (!user) return null;
 
   return (
@@ -130,6 +144,16 @@ export default function NoticesPage() {
             </Button>
           )}
         </div>
+
+        {queryError && (
+          <Alert variant="destructive" className="bg-primary/10 border-primary/20 text-primary rounded-2xl">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle className="font-black uppercase text-xs">Access Restriction</AlertTitle>
+            <AlertDescription className="text-[10px] font-bold uppercase">
+              The institutional broadcast registry could not be streamed. Verify identity clearance.
+            </AlertDescription>
+          </Alert>
+        )}
 
         <div className="max-w-md">
           <div className="relative">
