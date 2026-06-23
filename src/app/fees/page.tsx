@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -37,7 +38,6 @@ export default function FeesPage() {
   const [timedOut, setTimedOut] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   
-  // Filtering States
   const [genderFilter, setGenderFilter] = useState<'all' | 'Male' | 'Female'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Paid' | 'Unpaid' | 'Partial'>('all');
 
@@ -53,7 +53,6 @@ export default function FeesPage() {
   const isParent = profile?.role === 'PARENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Optimized Identity-Based Queries
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const studentsRef = collection(db, 'students');
@@ -485,4 +484,3 @@ function GenderFinancialCard({ title, stats, gender }: { title: string, stats: a
     </Card>
   );
 }
-

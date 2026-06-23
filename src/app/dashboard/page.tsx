@@ -1,8 +1,9 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc, useAuth } from '@/firebase';
+import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -97,7 +98,7 @@ export default function Dashboard() {
     if (!db || !isParent || !profileData?.studentIds?.length) return null;
     return query(collection(db, 'students'), where('id', 'in', profileData.studentIds));
   }, [db, isParent, profileData?.studentIds]);
-  const { data: childrenList, loading: loadingChildren } = useCollection<Student>(parentChildrenQuery);
+  const { data: childrenList } = useCollection<Student>(parentChildrenQuery);
 
   const parentAttendanceQuery = useMemoFirebase(() => {
     if (!db || !isParent || !profileData?.studentIds?.length) return null;
@@ -143,7 +144,6 @@ export default function Dashboard() {
       girls: { total: 0, present: 0, absent: 0, late: 0 },
     };
 
-    // Pre-map scholars by ID for performance
     const studentMap = new Map(studentsList.map(s => [s.id, s]));
 
     studentsList.forEach(s => {
@@ -369,7 +369,7 @@ export default function Dashboard() {
                 <Heart className="text-primary" /> Family Stewardship
               </h2>
               
-              {!profileData?.studentIds?.length && !loadingChildren ? (
+              {!profileData?.studentIds?.length ? (
                 <Card className="bg-primary/10 border-primary/20 rounded-[3rem] p-12 text-center flex flex-col items-center gap-6">
                   <LinkIcon className="text-primary" size={64} />
                   <div className="space-y-2">
