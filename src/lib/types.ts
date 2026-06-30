@@ -30,6 +30,9 @@ export interface Student {
   parentId?: string;
   avatar?: string;
   gender: Gender;
+  // Consolidated Financial Fields
+  totalFee?: number;
+  paidFee?: number;
 }
 
 export interface NotificationRecord {

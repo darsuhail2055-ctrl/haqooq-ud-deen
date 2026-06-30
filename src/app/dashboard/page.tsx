@@ -1,6 +1,7 @@
+
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,62 +14,39 @@ import {
   CheckCircle2, XCircle, AlertCircle, IndianRupee, CreditCard
 } from 'lucide-react';
 import { collection, query, doc, where, setDoc, getDoc, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
-import { User, Student, AttendanceRecord, FeePayment, Notice } from '@/lib/types';
+import { User, Student, AttendanceRecord, Notice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
-import Link from 'next/link';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { UserAvatar } from '@/components/ui/user-avatar';
 
-/**
- * AUTHORITATIVE INSTITUTIONAL DASHBOARD
- * 
- * Comprehensive Card-Based Oversight for HAQOOQ UD DEEN.
- * Fully restored separate sections for Admin, Teachers, and Parents.
- */
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
   
-  const [retryCount, setRetryCount] = useState(0);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [showTimeoutUI, setShowTimeoutUI] = useState(false);
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
   const [linkRollId, setLinkRollId] = useState('');
   const [isLinking, setIsLinking] = useState(false);
   
-  // Temporal data state
+  // Temporal data state handled via useEffect to prevent hydration errors
   const [todayDate, setTodayDate] = useState<string | null>(null);
-  const [currentMonth, setCurrentMonth] = useState<string | null>(null);
-  
-  const isRepairingRef = useRef(false);
 
   useEffect(() => {
     setTodayDate(format(new Date(), 'yyyy-MM-dd'));
-    setCurrentMonth(format(new Date(), 'yyyy-MM'));
   }, []);
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
-  }, [db, user?.uid, retryCount]);
+  }, [db, user?.uid]);
   
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (userLoading || profileLoading || (!profileData && !profileLoading)) {
-        setShowTimeoutUI(true);
-      }
-    }, 15000);
-    return () => clearTimeout(timer);
-  }, [userLoading, profileLoading, !!profileData]);
 
   useEffect(() => {
     if (!userLoading && !user) router.push('/');
@@ -81,7 +59,7 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Registry Queries
+  // Registry Query (Single Source for Pop and Fees)
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -109,20 +87,6 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Finance Queries
-  const financeQuery = useMemoFirebase(() => {
-    if (!db || !profileData || !currentMonth) return null;
-    const payRef = collection(db, 'payments');
-    if (isStaff) return query(payRef, where('month', '==', currentMonth));
-    if (isParent && profileData.studentIds?.length) {
-      return query(payRef, where('month', '==', currentMonth), where('studentId', 'in', profileData.studentIds));
-    }
-    if (isStudent) return query(payRef, where('month', '==', currentMonth), where('studentId', '==', user?.uid));
-    return null;
-  }, [db, isStaff, isParent, isStudent, currentMonth, profileData?.studentIds, user?.uid]);
-  
-  const { data: financeList } = useCollection<FeePayment>(financeQuery);
-
   // Broadcasts
   const noticesQuery = useMemoFirebase(() => {
     if (!db) return null;
@@ -130,44 +94,73 @@ export default function Dashboard() {
   }, [db]);
   const { data: recentNotices } = useCollection<Notice>(noticesQuery);
 
-  // Advanced Analytics
+  // Combined Advanced Analytics (Population, Attendance, and Fees)
   const stats = useMemo(() => {
     const s = {
       total: registryList?.length || 0,
       boys: registryList?.filter(st => st.gender === 'Male').length || 0,
       girls: registryList?.filter(st => st.gender === 'Female').length || 0,
       
-      // Overall Attendance
+      // Overall Presence
       present: presenceList?.filter(a => a.status === 'Present').length || 0,
       absent: presenceList?.filter(a => a.status === 'Absent').length || 0,
       late: presenceList?.filter(a => a.status === 'Late').length || 0,
 
-      // Boys Attendance
+      // Boys Presence
       boysPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Male').length || 0,
       boysAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Male').length || 0,
       boysLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Male').length || 0,
 
-      // Girls Attendance
+      // Girls Presence
       girlsPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Female').length || 0,
       girlsAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Female').length || 0,
       girlsLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Female').length || 0,
 
-      // Finance
-      collected: financeList?.reduce((acc, p) => acc + (p.amountPaid || 0), 0) || 0,
-      paidCount: financeList?.filter(p => p.status === 'Paid').length || 0,
-      pendingCount: 0,
-      pendingAmount: 0,
+      // --- FINANCIAL SETTLEMENTS (GENDER-WISE) ---
+      overallTotalFee: 0,
+      overallPaidFee: 0,
+      overallPendingFee: 0,
+      overallPaidCount: 0,
+      overallPendingCount: 0,
+
+      boysTotalFee: 0,
+      boysPaidFee: 0,
+      boysPendingFee: 0,
+
+      girlsTotalFee: 0,
+      girlsPaidFee: 0,
+      girlsPendingFee: 0,
+
       isInitial: !registryList && registryLoading
     };
     
     if (registryList) {
-      const totalExpected = (registryList.length) * 100; // BASE_FEE = 100
-      s.pendingAmount = Math.max(0, totalExpected - s.collected);
-      s.pendingCount = Math.max(0, registryList.length - s.paidCount);
+      registryList.forEach(st => {
+        const total = st.totalFee || 0;
+        const paid = st.paidFee || 0;
+        const pending = Math.max(0, total - paid);
+
+        s.overallTotalFee += total;
+        s.overallPaidFee += paid;
+        s.overallPendingFee += pending;
+
+        if (paid >= total && total > 0) s.overallPaidCount++;
+        else s.overallPendingCount++;
+
+        if (st.gender === 'Male') {
+          s.boysTotalFee += total;
+          s.boysPaidFee += paid;
+          s.boysPendingFee += pending;
+        } else if (st.gender === 'Female') {
+          s.girlsTotalFee += total;
+          s.girlsPaidFee += paid;
+          s.girlsPendingFee += pending;
+        }
+      });
     }
     
     return s;
-  }, [registryList, presenceList, financeList, registryLoading]);
+  }, [registryList, presenceList, registryLoading]);
 
   const handleLinkStudent = async () => {
     if (!db || !user || !linkRollId || !profileData) return;
@@ -201,7 +194,7 @@ export default function Dashboard() {
     }
   };
 
-  if (userLoading || (profileLoading && !showTimeoutUI)) {
+  if (userLoading || profileLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black gap-6">
         <Loader2 className="animate-spin text-primary" size={64} />
@@ -274,14 +267,34 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 💰 FEE SUMMARY */}
+            {/* 💰 OVERALL FEE SUMMARY */}
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Financial Settlement Registry</h2>
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Global Financial Registry</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard title="Total Collected" value={`₹${stats.collected}`} label="Institutional Revenue" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
-                <StatCard title="Total Pending Fee" value={`₹${stats.pendingAmount}`} label="Awaiting Settlement" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
-                <StatCard title="Paid Students" value={stats.paidCount.toString()} label="Settled Registry" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
-                <StatCard title="Pending Students" value={stats.pendingCount.toString()} label="Active Debtors" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+                <StatCard title="Total Collected" value={`₹${stats.overallPaidFee}`} label="Overall Revenue" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
+                <StatCard title="Total Pending" value={`₹${stats.overallPendingFee}`} label="Awaiting Settlement" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
+                <StatCard title="Paid Scholars" value={stats.overallPaidCount.toString()} label="Settled Accounts" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Pending Scholars" value={stats.overallPendingCount.toString()} label="Active Debtors" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+              </div>
+            </section>
+
+            {/* 👦 BOYS FEE (SEPARATE SECTION) */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Wallet className="text-blue-500" /> Boys Financial Monitoring</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Boys Paid" value={`₹${stats.boysPaidFee}`} label="Male Revenue" icon={<CheckCircle2 />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
+                <StatCard title="Boys Pending" value={`₹${stats.boysPendingFee}`} label="Male Awaiting" icon={<TrendingUp />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
+                <StatCard title="Boys Total Assigned" value={`₹${stats.boysTotalFee}`} label="Male Target" icon={<IndianRupee />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
+              </div>
+            </section>
+
+            {/* 👧 GIRLS FEE (SEPARATE SECTION) */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Wallet className="text-pink-500" /> Girls Financial Monitoring</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Girls Paid" value={`₹${stats.girlsPaidFee}`} label="Female Revenue" icon={<CheckCircle2 />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
+                <StatCard title="Girls Pending" value={`₹${stats.girlsPendingFee}`} label="Female Awaiting" icon={<TrendingUp />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
+                <StatCard title="Girls Total Assigned" value={`₹${stats.girlsTotalFee}`} label="Female Target" icon={<IndianRupee />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
               </div>
             </section>
 
@@ -297,7 +310,8 @@ export default function Dashboard() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   {registryList.map(scholar => {
                     const attToday = presenceList?.find(a => a.studentId === scholar.id);
-                    const feeStatus = financeList?.find(p => p.studentId === scholar.id);
+                    const isPaid = (scholar.paidFee || 0) >= (scholar.totalFee || 0) && (scholar.totalFee || 0) > 0;
+                    
                     return (
                       <Card key={scholar.id} className="bg-zinc-950 border-white/5 rounded-[3rem] p-10 hover:border-primary/30 transition-all border shadow-2xl relative overflow-hidden group">
                         <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:opacity-10 transition-opacity">
@@ -324,9 +338,9 @@ export default function Dashboard() {
                             <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Settlement Status</p>
                             <Badge className={cn(
                               "font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg",
-                              feeStatus?.status === 'Paid' ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20"
+                              isPaid ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20"
                             )}>
-                              {feeStatus?.status || "Unpaid Registry"}
+                              {isPaid ? "Settled" : `Pending: ₹${Math.max(0, (scholar.totalFee || 0) - (scholar.paidFee || 0))}`}
                             </Badge>
                           </div>
                         </div>
@@ -338,7 +352,7 @@ export default function Dashboard() {
                 <div className="flex flex-col items-center justify-center py-32 bg-zinc-950/40 rounded-[3rem] border-2 border-dashed border-white/5 gap-6 text-center">
                   <ShieldAlert className="text-white/5" size={100} />
                   <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">No scholars associated with this registry.</p>
-                  <Button onClick={() => setIsLinkDialogOpen(true)} variant="outline" className="rounded-xl border-white/10 text-white font-black uppercase text-[10px] h-12 px-8">Enroll Scholar</Button>
+                  <button onClick={() => setIsLinkDialogOpen(true)} className="rounded-xl border border-white/10 text-white font-black uppercase text-[10px] h-12 px-8 hover:bg-white/5 transition-colors">Enroll Scholar</button>
                 </div>
               )}
             </section>
