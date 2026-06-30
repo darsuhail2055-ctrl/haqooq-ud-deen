@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +17,6 @@ import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function AttendancePage() {
@@ -112,21 +111,23 @@ export default function AttendancePage() {
     return students.filter(s => {
       const matchesSearch = (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
                           (s.rollNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
+      if (!isStaff) return matchesSearch; // Parents don't see gender tabs
       if (activeTab === 'all') return matchesSearch;
       if (activeTab === 'boys') return matchesSearch && s.gender === 'Male';
       if (activeTab === 'girls') return matchesSearch && s.gender === 'Female';
       return matchesSearch;
     });
-  }, [students, activeTab, searchTerm]);
+  }, [students, activeTab, searchTerm, isStaff]);
 
   const filteredHistory = useMemo(() => {
     if (!records) return [];
     return records.filter(r => {
       const matchesStatus = historyStatusFilter === 'ALL' || r.status === historyStatusFilter;
-      const matchesGender = historyGenderFilter === 'ALL' || r.gender === historyGenderFilter;
+      // Only staff can use gender filter
+      const matchesGender = !isStaff || (historyGenderFilter === 'ALL' || r.gender === historyGenderFilter);
       return matchesStatus && matchesGender;
     });
-  }, [records, historyStatusFilter, historyGenderFilter]);
+  }, [records, historyStatusFilter, historyGenderFilter, isStaff]);
 
   const handleMarkAttendance = (studentId: string, status: 'Present' | 'Absent' | 'Late') => {
     if (!isStaff) return;
@@ -291,30 +292,45 @@ export default function AttendancePage() {
           </div>
         ) : (
           <div className="space-y-8 animate-in fade-in duration-500">
-             <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
-                <div className="flex items-center gap-3">
-                   <Filter size={16} className="text-primary" />
-                   <span className="text-[10px] font-black uppercase text-muted-foreground">Filters:</span>
-                </div>
-                <div className="w-48">
-                   <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
-                      <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
-                         <SelectValue placeholder="Status" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
-                         <SelectItem value="ALL">All Status</SelectItem>
-                         <SelectItem value="Present">Present Only</SelectItem>
-                         <SelectItem value="Absent">Absent Only</SelectItem>
-                         <SelectItem value="Late">Late Only</SelectItem>
-                      </SelectContent>
-                   </Select>
-                </div>
-                <div className="relative">
-                   <CalendarIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
-                   <Input type="date" value={historyDateFilter} onChange={(e) => setHistoryDateFilter(e.target.value)} className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] w-48" />
-                </div>
-                <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
-             </Card>
+             {isStaff && (
+               <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
+                  <div className="flex items-center gap-3">
+                     <Filter size={16} className="text-primary" />
+                     <span className="text-[10px] font-black uppercase text-muted-foreground">Staff Filters:</span>
+                  </div>
+                  <div className="w-48">
+                     <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
+                        <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                           <SelectValue placeholder="Status" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                           <SelectItem value="ALL">All Status</SelectItem>
+                           <SelectItem value="Present">Present Only</SelectItem>
+                           <SelectItem value="Absent">Absent Only</SelectItem>
+                           <SelectItem value="Late">Late Only</SelectItem>
+                        </SelectContent>
+                     </Select>
+                  </div>
+                  <div className="w-48">
+                    <Select value={historyGenderFilter} onValueChange={setHistoryGenderFilter}>
+                        <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                          <SelectValue placeholder="Gender" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                          <SelectItem value="ALL">All Genders</SelectItem>
+                          <SelectItem value="Male">Boys Only</SelectItem>
+                          <SelectItem value="Female">Girls Only</SelectItem>
+                        </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="relative">
+                     <CalendarIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
+                     <Input type="date" value={historyDateFilter} onChange={(e) => setHistoryDateFilter(e.target.value)} className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] w-48" />
+                  </div>
+                  <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
+               </Card>
+             )}
+
              <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
                <CardHeader className="p-10 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic text-xl">
