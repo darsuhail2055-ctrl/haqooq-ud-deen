@@ -8,19 +8,20 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, Filter, User } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 import { format, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { collection, doc, setDoc, query, where, deleteDoc, orderBy } from 'firebase/firestore';
-import { Student, AttendanceRecord, User } from '@/lib/types';
+import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
@@ -33,13 +34,15 @@ export default function AttendancePage() {
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
   const [mode, setMode] = useState<'marking' | 'history'>('marking');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Present' | 'Absent' | 'Late'>('ALL');
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
   }, [db, user?.uid]);
-  const { data: profile, loading: profileLoading } = useDoc<User>(profileRef);
+  const { data: profile, loading: profileLoading } = useDoc<UserType>(profileRef);
 
   const role = profile?.role;
   const isStaff = role === 'PRIMARY_ADMIN' || role === 'TEACHER';
@@ -104,6 +107,16 @@ export default function AttendancePage() {
     });
   }, [students, activeTab, searchTerm]);
 
+  const filteredHistory = useMemo(() => {
+    if (!records) return [];
+    return records.filter(r => {
+      const matchesSearch = r.studentName.toLowerCase().includes(historySearch.toLowerCase()) || 
+                            r.rollNumber.toLowerCase().includes(historySearch.toLowerCase());
+      const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [records, historySearch, statusFilter]);
+
   const historyStats = useMemo(() => {
     if (!records) return { present: 0, absent: 0, late: 0, total: 0, rate: 0 };
     const stats = records.reduce((acc, r) => {
@@ -163,7 +176,7 @@ export default function AttendancePage() {
   const handleDeleteRecord = (recordId: string) => {
     if (!db || !isAdmin) return;
     deleteDoc(doc(db, 'attendance', recordId))
-      .then(() => toast({ title: "Record Purged" }))
+      .then(() => toast({ title: "Record Purged", description: "Registry entry removed from institutional history." }))
       .catch(() => toast({ variant: "destructive", title: "Purge Failed" }));
   };
 
@@ -171,33 +184,33 @@ export default function AttendancePage() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black text-white gap-8 p-10 text-center">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse">Syncing Presence Registry...</p>
+        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse">Establishing Identity Handshake...</p>
       </div>
     );
   }
 
   return (
-    <DashboardLayout user={profile as User}>
+    <DashboardLayout user={profile as UserType}>
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
             <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Presence Registry</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Historical Institutional Monitoring</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Permanent Institutional Monitoring</p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Button 
               variant={mode === 'marking' ? 'default' : 'outline'} 
-              className="h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-6"
+              className={cn("h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-6", mode === 'marking' ? "bg-primary text-white" : "border-white/10 text-white")}
               onClick={() => setMode('marking')}
             >
-              <PieChart size={16} className="mr-2" /> Marking
+              <PieChart size={16} className="mr-2" /> Daily Marking
             </Button>
             <Button 
               variant={mode === 'history' ? 'default' : 'outline'} 
-              className="h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-6"
+              className={cn("h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-6", mode === 'history' ? "bg-primary text-white" : "border-white/10 text-white")}
               onClick={() => setMode('history')}
             >
-              <History size={16} className="mr-2" /> History
+              <History size={16} className="mr-2" /> History Ledger
             </Button>
             {mode === 'marking' ? (
               <Popover>
@@ -242,7 +255,7 @@ export default function AttendancePage() {
               <div className="relative w-full max-w-md">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                 <Input 
-                  placeholder="Filter registry identities..." 
+                  placeholder="Filter identities..." 
                   className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs" 
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -265,9 +278,9 @@ export default function AttendancePage() {
                     <Table>
                       <TableHeader className="bg-white/5">
                         <TableRow className="border-white/5">
-                          <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Identity</TableHead>
+                          <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Registry Status</TableHead>
-                          {isStaff && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Dispatch</TableHead>}
+                          {isStaff && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Record Action</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -285,7 +298,7 @@ export default function AttendancePage() {
                                   attendance[s.id] === 'Absent' && "bg-primary shadow-primary/20",
                                   attendance[s.id] === 'Late' && "bg-amber-600 shadow-amber-600/20"
                                 )}>{attendance[s.id]}</Badge>
-                              ) : <span className="text-muted-foreground/20 text-[10px] uppercase font-black">Awaiting Record</span>}
+                              ) : <span className="text-muted-foreground/20 text-[10px] uppercase font-black">Awaiting Entry</span>}
                             </TableCell>
                             {isStaff && (
                               <TableCell className="px-8 text-right">
@@ -296,10 +309,10 @@ export default function AttendancePage() {
                                       size="sm" 
                                       variant={attendance[s.id] === st ? 'default' : 'outline'}
                                       className={cn(
-                                        "w-10 h-10 p-0 rounded-xl border-white/10 font-black",
-                                        attendance[s.id] === st && st === 'Present' && "bg-green-600 text-white",
-                                        attendance[s.id] === st && st === 'Absent' && "bg-primary text-white",
-                                        attendance[s.id] === st && st === 'Late' && "bg-amber-600 text-white"
+                                        "w-10 h-10 p-0 rounded-xl border-white/10 font-black transition-all",
+                                        attendance[s.id] === st && st === 'Present' && "bg-green-600 text-white shadow-lg shadow-green-600/20 scale-110",
+                                        attendance[s.id] === st && st === 'Absent' && "bg-primary text-white shadow-lg shadow-primary/20 scale-110",
+                                        attendance[s.id] === st && st === 'Late' && "bg-amber-600 text-white shadow-lg shadow-amber-600/20 scale-110"
                                       )}
                                       onClick={() => setAttendance(p => ({ ...p, [s.id]: st }))}
                                     >{st[0]}</Button>
@@ -326,30 +339,60 @@ export default function AttendancePage() {
           </Tabs>
         ) : (
           <div className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
                 <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Present Rate</p>
                 <p className="text-3xl font-black text-green-500 italic">{historyStats.rate}%</p>
               </Card>
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
                 <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Total Present</p>
                 <p className="text-3xl font-black text-white italic">{historyStats.present}</p>
               </Card>
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
                 <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Total Absent</p>
                 <p className="text-3xl font-black text-primary italic">{historyStats.absent}</p>
               </Card>
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
                 <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Late Entries</p>
                 <p className="text-3xl font-black text-amber-500 italic">{historyStats.late}</p>
               </Card>
             </div>
 
+            <div className="flex flex-col md:flex-row gap-6 items-end justify-between bg-zinc-950/60 p-8 border border-white/5 rounded-[2.5rem]">
+              <div className="flex-1 w-full space-y-4">
+                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Registry Search</p>
+                <div className="relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+                  <Input 
+                    placeholder="Search by name or roll..." 
+                    className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-sm" 
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="w-full md:w-64 space-y-4">
+                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Status Filter</p>
+                <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
+                  <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-[10px] uppercase">
+                    <SelectValue placeholder="All Status" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                    <SelectItem value="ALL">All Identities</SelectItem>
+                    <SelectItem value="Present">Present Only</SelectItem>
+                    <SelectItem value="Absent">Absent Only</SelectItem>
+                    <SelectItem value="Late">Late Only</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
               <CardHeader className="p-8 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
-                  <FileText size={24} className="text-primary" /> Monthly Presence Logs
+                  <FileText size={24} className="text-primary" /> Monthly History Ledger
                 </CardTitle>
+                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Permanent audit-ready logs for {format(historyMonth, "MMMM yyyy")}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingRecords ? (
@@ -367,8 +410,8 @@ export default function AttendancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {records?.map((r) => (
-                          <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                        {filteredHistory?.map((r) => (
+                          <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors group">
                             <TableCell className="px-8 py-6">
                               <p className="font-black text-white uppercase italic text-sm">{r.date}</p>
                               <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{r.time}</p>
@@ -385,21 +428,26 @@ export default function AttendancePage() {
                                 r.status === 'Late' && "bg-amber-600 shadow-amber-600/20"
                               )}>{r.status}</Badge>
                             </TableCell>
-                            <TableCell className="text-[9px] font-black uppercase text-muted-foreground opacity-60">
-                              {r.markedByName}
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <User size={12} className="text-primary opacity-40" />
+                                <p className="text-[9px] font-black uppercase text-muted-foreground">{r.markedByName}</p>
+                              </div>
                             </TableCell>
                             {isAdmin && (
                               <TableCell className="px-8 text-right">
                                 <AlertDialog>
                                   <AlertDialogTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl">
+                                    <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl opacity-0 group-hover:opacity-100 transition-opacity">
                                       <Trash2 size={16} />
                                     </Button>
                                   </AlertDialogTrigger>
                                   <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
                                     <AlertDialogHeader>
                                       <AlertDialogTitle className="text-xl font-black uppercase italic tracking-tighter">Purge Record?</AlertDialogTitle>
-                                      <AlertDialogDescription className="text-muted-foreground font-bold">Irreversible registry removal from institutional history.</AlertDialogDescription>
+                                      <AlertDialogDescription className="text-muted-foreground font-bold text-xs uppercase tracking-widest">
+                                        Irreversible removal of <strong>{r.studentName}</strong>'s registry entry for {r.date}.
+                                      </AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <AlertDialogFooter>
                                       <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl font-black uppercase text-[10px]">Abort</AlertDialogCancel>
@@ -411,11 +459,11 @@ export default function AttendancePage() {
                             )}
                           </TableRow>
                         ))}
-                        {records?.length === 0 && (
+                        {filteredHistory?.length === 0 && (
                           <TableRow>
                             <TableCell colSpan={isAdmin ? 5 : 4} className="py-24 text-center">
                               <History size={64} className="mx-auto text-white/5 mb-6" />
-                              <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No historical records for this month</p>
+                              <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No matching historical records</p>
                             </TableCell>
                           </TableRow>
                         )}
