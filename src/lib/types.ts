@@ -30,7 +30,6 @@ export interface Student {
   parentId?: string;
   avatar?: string;
   gender: Gender;
-  // Consolidated Financial Fields
   totalFee?: number;
   paidFee?: number;
 }
@@ -65,23 +64,21 @@ export interface AttendanceRecord {
   updatedAt?: string;
 }
 
-export interface FeePayment {
+export interface FeeTransaction {
   id: string;
   studentId: string;
   studentName: string;
   rollNumber: string;
   className: string;
-  month: string;
-  year: string;
-  amountExpected: number;
+  gender: Gender;
   amountPaid: number;
+  remainingFee: number;
   status: 'Paid' | 'Unpaid' | 'Partial';
-  datePaid: string;
-  timePaid: string;
+  date: string;
+  time: string;
+  timestamp: string;
   recordedBy: string;
   recordedByName: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface Notice {

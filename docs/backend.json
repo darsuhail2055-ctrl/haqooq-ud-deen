@@ -46,9 +46,30 @@
         "className": { "type": "string" },
         "section": { "type": "string" },
         "parentId": { "type": "string" },
-        "gender": { "type": "string", "enum": ["Male", "Female"] }
+        "gender": { "type": "string", "enum": ["Male", "Female"] },
+        "totalFee": { "type": "number" },
+        "paidFee": { "type": "number" }
       },
       "required": ["id", "name", "rollNumber", "className", "section", "gender"]
+    },
+    "FeeTransaction": {
+      "title": "Fee Transaction",
+      "description": "A single payment record for audit purposes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "gender": { "type": "string" },
+        "className": { "type": "string" },
+        "amountPaid": { "type": "number" },
+        "remainingFee": { "type": "number" },
+        "status": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "recordedBy": { "type": "string" }
+      }
     }
   },
   "auth": {
@@ -70,6 +91,10 @@
     "/attendance/{recordId}": {
       "schema": "AttendanceRecord",
       "description": "Attendance history."
+    },
+    "/feeHistory/{transactionId}": {
+      "schema": "FeeTransaction",
+      "description": "Permanent financial audit trail."
     }
   }
 }
