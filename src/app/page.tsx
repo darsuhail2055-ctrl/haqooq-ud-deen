@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, AlertCircle, Mail, Code2 } from 'lucide-react';
+import { Loader2, AlertCircle, Mail, Code2, QrCode, ShieldCheck } from 'lucide-react';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { doc, getDoc, writeBatch, collection, query, where, getDocs, setDoc } from 'firebase/firestore';
@@ -42,6 +42,7 @@ export default function LoginPage() {
   const [resetEmail, setResetEmail] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
   const [isResetOpen, setIsResetOpen] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('STUDENT');
@@ -338,6 +339,44 @@ export default function LoginPage() {
             <Button className="w-full font-black h-16 text-[11px] uppercase tracking-[0.3em] rounded-2xl bg-primary text-white shadow-xl shadow-primary/20 hover:bg-primary/90 transition-all" type="submit" disabled={loading}>
               {loading ? <Loader2 className="animate-spin" /> : (mode === 'login' ? "Authorize Access" : "Create Registry")}
             </Button>
+            
+            <div className="w-full flex items-center gap-3">
+              <div className="h-px flex-1 bg-white/5"></div>
+              <span className="text-[8px] font-black uppercase text-muted-foreground/30">Alternative Access</span>
+              <div className="h-px flex-1 bg-white/5"></div>
+            </div>
+
+            <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="w-full h-14 rounded-2xl border-white/10 bg-white/2 font-black uppercase tracking-widest text-[10px] gap-3 text-white">
+                  <QrCode size={18} className="text-primary" /> QR Identity Access
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white p-10">
+                <DialogHeader>
+                  <DialogTitle className="text-2xl font-black uppercase italic tracking-tighter">QR Identity Access</DialogTitle>
+                  <DialogDescription className="text-xs font-bold uppercase text-muted-foreground">Synchronize your institutional session via secure QR handshake.</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col items-center justify-center py-12 gap-8">
+                  <div className="relative p-6 bg-white rounded-3xl shadow-[0_0_50px_rgba(255,255,255,0.1)]">
+                    <QrCode size={200} className="text-black" strokeWidth={1.5} />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="w-12 h-12 bg-white flex items-center justify-center rounded-xl shadow-2xl border-4 border-white">
+                        <Logo size={32} showText={false} />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 text-primary animate-pulse">
+                    <Loader2 size={16} className="animate-spin" />
+                    <span className="text-[9px] font-black uppercase tracking-[0.3em]">Awaiting Secure Handshake...</span>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="ghost" onClick={() => setIsQrModalOpen(false)} className="w-full h-12 rounded-xl font-black uppercase text-[10px] text-white">Cancel Registry Entry</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
             <Button variant="ghost" className="w-full text-[10px] font-black uppercase tracking-widest text-muted-foreground hover:text-white transition-colors" type="button" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
               {mode === 'login' ? "Register New Identity" : "Return to Authentication"}
             </Button>
@@ -350,7 +389,7 @@ export default function LoginPage() {
            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] opacity-40 italic">Developed by Dar Suhail Ashraf</p>
            <p className="text-[10px] font-black text-primary/60 uppercase tracking-[0.4em] italic">Managed by Zakir Hussain Shah</p>
            <div className="flex items-center gap-3 text-primary/40 mt-2">
-             <Code2 size={16} />
+             <ShieldCheck size={16} />
              <span className="text-[9px] font-black uppercase tracking-widest">Institutional Suite v3.5</span>
            </div>
         </div>
