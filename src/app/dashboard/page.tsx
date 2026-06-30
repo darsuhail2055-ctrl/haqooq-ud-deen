@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -29,7 +28,7 @@ export default function Dashboard() {
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
-  const { fcmToken } = useFCM(); // Initialize FCM and token management
+  const { fcmToken } = useFCM();
   
   const [retryCount, setRetryCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -49,7 +48,6 @@ export default function Dashboard() {
   
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
 
-  // Notification history for parent/student
   const notificationsQuery = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return query(collection(db, 'notifications'), where('recipientId', '==', user.uid), orderBy('timestamp', 'desc'), limit(10));

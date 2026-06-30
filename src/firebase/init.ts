@@ -2,14 +2,14 @@
 
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getFirestore, Firestore, initializeFirestore } from 'firebase/firestore';
-import { getAuth, Auth } from 'firebase/auth';
+import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getMessaging, Messaging, isSupported } from 'firebase/messaging';
 import { firebaseConfig } from './config';
 
 /**
  * Initializes Firebase with production services and explicit validation.
- * Optimized for hot-reloading stability and idempotent behavior.
+ * Optimized for hot-reloading stability and absolute session persistence.
  */
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
@@ -37,6 +37,7 @@ export function initializeFirebase(): {
       
     let firestore: Firestore;
     try {
+      // Force long-polling to ensure connectivity in restricted/proxied environments
       firestore = initializeFirestore(firebaseApp, {
         experimentalForceLongPolling: true,
       });
@@ -45,19 +46,17 @@ export function initializeFirebase(): {
     }
 
     const auth = getAuth(firebaseApp);
+    // Explicitly enforce local persistence for session stability
+    setPersistence(auth, browserLocalPersistence).catch(console.error);
+
     const storage = getStorage(firebaseApp);
     
-    // We cannot await isSupported() here because initializeFirebase is synchronous.
-    // Instead, we will try to get messaging if window is defined. 
-    // The useFCM hook will handle the final validation.
     let messaging: Messaging | null = null;
     try {
-      // Basic browser check
       if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
         messaging = getMessaging(firebaseApp);
       }
     } catch (e) {
-      // Messaging might not be supported or blocked by browser settings
       console.warn("Firebase Messaging initialization skipped or unsupported.");
     }
 

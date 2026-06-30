@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -9,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Edit2, X } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, History, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Edit2, X, Trash2 } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
@@ -178,7 +177,6 @@ export default function AttendancePage() {
       }
       
       return setDoc(docRef, data, { merge: true }).then(() => {
-        // Log notification record for parent
         if (student.parentId) {
           const notifId = `notif_${Date.now()}_${studentId}`;
           const notifData: NotificationRecord = {
@@ -223,6 +221,17 @@ export default function AttendancePage() {
       errorEmitter.emit('permission-error', new FirestorePermissionError({ path: docRef.path, operation: 'update' }));
     } finally {
       setUpdatingRecord(false);
+    }
+  };
+
+  const handleDeleteRecord = async (id: string) => {
+    if (!db || !isAdmin) return;
+    const docRef = doc(db, 'attendance', id);
+    try {
+      await deleteDoc(docRef);
+      toast({ title: "Record Purged" });
+    } catch (err) {
+      errorEmitter.emit('permission-error', new FirestorePermissionError({ path: docRef.path, operation: 'delete' }));
     }
   };
 
@@ -332,6 +341,45 @@ export default function AttendancePage() {
           </Tabs>
         ) : (
           <div className="space-y-8">
+            <div className="flex flex-wrap items-center gap-6 justify-between bg-zinc-950/60 p-8 rounded-[2rem] border border-white/5">
+              <div className="flex items-center gap-2 bg-white/5 p-1 rounded-2xl">
+                <Button variant={historyFilterType === 'day' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('day')}>Day</Button>
+                <Button variant={historyFilterType === 'month' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('month')}>Month</Button>
+                <Button variant={historyFilterType === 'year' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('year')}>Year</Button>
+                <Button variant={historyFilterType === 'all' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('all')}>All</Button>
+              </div>
+              
+              <div className="flex items-center gap-4">
+                 <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryPeriod(prev => subMonths(prev, 1))}><ChevronLeft /></Button>
+                 <span className="text-[11px] font-black uppercase text-white tracking-widest">{format(historyPeriod, historyFilterType === 'month' ? "MMMM yyyy" : "yyyy")}</span>
+                 <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryPeriod(prev => addMonths(prev, 1))}><ChevronRight /></Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <Select value={historyGenderFilter} onValueChange={(v: any) => setHistoryGenderFilter(v)}>
+                  <SelectTrigger className="w-36 h-12 bg-white/5 border-white/10 rounded-xl text-white font-black uppercase text-[9px]">
+                    <SelectValue placeholder="Gender" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                    <SelectItem value="ALL">All Genders</SelectItem>
+                    <SelectItem value="Male">Boys Only</SelectItem>
+                    <SelectItem value="Female">Girls Only</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
+                  <SelectTrigger className="w-36 h-12 bg-white/5 border-white/10 rounded-xl text-white font-black uppercase text-[9px]">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                    <SelectItem value="ALL">All Status</SelectItem>
+                    <SelectItem value="Present">Present</SelectItem>
+                    <SelectItem value="Absent">Absent</SelectItem>
+                    <SelectItem value="Late">Late</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5">
                <CardHeader className="p-8 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
@@ -349,6 +397,7 @@ export default function AttendancePage() {
                           <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
+                          {isStaff && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Actions</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -360,16 +409,64 @@ export default function AttendancePage() {
                             </TableCell>
                             <TableCell>
                               <p className="font-black text-white uppercase italic text-sm">{r.studentName}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className}</p>
+                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className} ({r.gender || 'M'})</p>
                             </TableCell>
                             <TableCell>
-                              <Badge className={cn(
-                                "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl",
-                                r.status === 'Present' && "bg-green-600",
-                                r.status === 'Absent' && "bg-primary",
-                                r.status === 'Late' && "bg-amber-600"
-                              )}>{r.status}</Badge>
+                              {editingRecordId === r.id ? (
+                                <Select value={editingStatus || r.status} onValueChange={(v: any) => setEditingStatus(v)}>
+                                  <SelectTrigger className="w-32 h-10 bg-white/10 border-white/20 rounded-xl text-white font-black uppercase text-[9px]">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                                    <SelectItem value="Present">Present</SelectItem>
+                                    <SelectItem value="Absent">Absent</SelectItem>
+                                    <SelectItem value="Late">Late</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Badge className={cn(
+                                  "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl",
+                                  r.status === 'Present' && "bg-green-600",
+                                  r.status === 'Absent' && "bg-primary",
+                                  r.status === 'Late' && "bg-amber-600"
+                                )}>{r.status}</Badge>
+                              )}
                             </TableCell>
+                            {isStaff && (
+                              <TableCell className="px-8 text-right">
+                                <div className="flex justify-end gap-2">
+                                  {editingRecordId === r.id ? (
+                                    <>
+                                      <Button size="sm" onClick={() => handleUpdateRecord(r)} disabled={updatingRecord} className="h-10 bg-primary text-white rounded-xl px-4 font-black uppercase text-[9px]">
+                                        {updatingRecord ? <Loader2 className="animate-spin" /> : 'Update'}
+                                      </Button>
+                                      <Button size="sm" variant="ghost" onClick={() => setEditingRecordId(null)} className="h-10 text-white rounded-xl px-4 font-black uppercase text-[9px]">Cancel</Button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Button size="icon" variant="ghost" onClick={() => { setEditingRecordId(r.id); setEditingStatus(r.status); }} className="h-10 w-10 text-muted-foreground hover:text-white rounded-xl"><Edit2 size={16} /></Button>
+                                      {isAdmin && (
+                                        <AlertDialog>
+                                          <AlertDialogTrigger asChild>
+                                            <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
+                                          </AlertDialogTrigger>
+                                          <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-2xl text-white">
+                                            <AlertDialogHeader>
+                                              <AlertDialogTitle className="text-xl font-black uppercase">Purge Record?</AlertDialogTitle>
+                                              <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Permanently remove this entry from the historical ledger?</AlertDialogDescription>
+                                            </AlertDialogHeader>
+                                            <AlertDialogFooter>
+                                              <AlertDialogCancel className="bg-white/5 border-none rounded-xl font-black uppercase text-[9px]">Abort</AlertDialogCancel>
+                                              <AlertDialogAction onClick={() => handleDeleteRecord(r.id)} className="bg-primary rounded-xl font-black uppercase text-[9px]">Confirm Purge</AlertDialogAction>
+                                            </AlertDialogFooter>
+                                          </AlertDialogContent>
+                                        </AlertDialog>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              </TableCell>
+                            )}
                           </TableRow>
                         ))}
                       </TableBody>
