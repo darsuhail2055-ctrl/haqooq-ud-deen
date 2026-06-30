@@ -12,9 +12,7 @@ import {
   ShieldAlert,
   ClipboardCheck,
   CreditCard,
-  Code2,
-  ShieldCheck,
-  User as UserIcon
+  Code2
 } from 'lucide-react';
 import { Role } from '@/lib/types';
 import { useAuth } from '@/firebase';

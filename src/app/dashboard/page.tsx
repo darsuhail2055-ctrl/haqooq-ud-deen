@@ -3,12 +3,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
-  ShieldAlert, ShieldCheck, Activity, Wallet, 
+  ShieldAlert, ShieldCheck, Wallet, 
   Clock, TrendingUp, Megaphone, Plus, User as UserIcon,
   CheckCircle2, XCircle, AlertCircle, IndianRupee, PieChart
 } from 'lucide-react';

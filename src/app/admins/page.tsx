@@ -10,11 +10,10 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { 
   Search, ShieldCheck, UserCog, Power, PowerOff, Trash2, 
-  ShieldAlert, User as UserIcon, KeyRound, Clock, Shield,
-  Users, GraduationCap, Heart, Loader2, Eraser, AlertCircle, RefreshCw,
-  Link as LinkIcon, Unlink, CheckCircle2
+  ShieldAlert, User as UserIcon, Clock, Shield,
+  Users, GraduationCap, Heart, Loader2, Link as LinkIcon, Unlink
 } from 'lucide-react';
-import { collection, doc, updateDoc, writeBatch, query, orderBy, limit, setDoc, deleteDoc, getDocs, where } from 'firebase/firestore';
+import { collection, doc, updateDoc, writeBatch, query, orderBy, limit, setDoc, getDocs, where } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { User, AuditLog, UserStatus, Student } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
@@ -22,7 +21,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { useRouter } from 'next/navigation';
 
@@ -35,7 +33,6 @@ export default function AdminsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>('REGISTRY');
-  const [clearingLogs, setClearingLogs] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
 
   // Linkage State
@@ -101,20 +98,6 @@ export default function AdminsPage() {
         errorEmitter.emit('permission-error', new FirestorePermissionError({
           path: userRef.path, operation: 'update', requestResourceData: { status: nextStatus }
         }));
-      })
-      .finally(() => setUpdatingId(null));
-  };
-
-  const handleTriggerReset = (targetUser: User) => {
-    if (!auth || !isPrimaryAdmin) return;
-    setUpdatingId(targetUser.id);
-    sendPasswordResetEmail(auth, targetUser.email)
-      .then(() => {
-        createAuditLog("Security Recovery Dispatched", targetUser.id, targetUser.email);
-        toast({ title: "Security Dispatch Sent", description: "Instructions dispatched." });
-      })
-      .catch(() => {
-        toast({ variant: "destructive", title: "Dispatch Failed", description: "Identity unreachable." });
       })
       .finally(() => setUpdatingId(null));
   };

@@ -3,16 +3,16 @@
 import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, useAuth } from '@/firebase';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { 
-  Search, Plus, Loader2, ShieldCheck, Heart, User as UserIcon, 
-  Trash2, MoreVertical, Edit2, ShieldAlert, RefreshCw, LogOut 
+  Search, Loader2, Heart, 
+  Trash2, ShieldAlert, RefreshCw, LogOut 
 } from 'lucide-react';
 import { UserAvatar } from '@/components/ui/user-avatar';
-import { doc, collection, deleteDoc, writeBatch } from 'firebase/firestore';
+import { doc, collection, writeBatch } from 'firebase/firestore';
 import { Parent, User } from '@/lib/types';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
@@ -39,7 +39,6 @@ export default function ParentsPage() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [timedOut, setTimedOut] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/');
@@ -77,9 +76,8 @@ export default function ParentsPage() {
   
   const { data: parents, loading: loadingParents } = useCollection<Parent>(parentsQuery);
 
-  const handleDeleteParent = (parentId: string, parentEmail: string) => {
+  const handleDeleteParent = (parentId: string) => {
     if (!db || !isAdmin) return;
-    setDeletingId(parentId);
     
     const batch = writeBatch(db);
     batch.delete(doc(db, 'parents', parentId));
@@ -93,8 +91,7 @@ export default function ParentsPage() {
         errorEmitter.emit('permission-error', new FirestorePermissionError({
           path: `/parents/${parentId}`, operation: 'delete'
         }));
-      })
-      .finally(() => setDeletingId(null));
+      });
   };
 
   if (authLoading || (profileLoading && !timedOut)) {
@@ -180,7 +177,7 @@ export default function ParentsPage() {
                       <AlertDialogFooter className="gap-4 mt-8">
                         <AlertDialogCancel className="bg-white/5 border-none rounded-xl font-black uppercase text-[10px] h-12">Abort</AlertDialogCancel>
                         <AlertDialogAction 
-                          onClick={() => handleDeleteParent(parent.id, parent.email)}
+                          onClick={() => handleDeleteParent(parent.id)}
                           className="bg-primary hover:bg-primary/90 text-white rounded-xl font-black uppercase text-[10px] h-12 px-8"
                         >
                           Confirm Purge
