@@ -8,11 +8,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Edit2, X, Trash2 } from 'lucide-react';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { PieChart, History, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, Edit2, Trash2, Loader2, Clock } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { format, addMonths, subMonths, addYears, subYears } from 'date-fns';
+import { format, addMonths, subMonths } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit, updateDoc } from 'firebase/firestore';
 import { Student, AttendanceRecord, User as UserType, NotificationRecord } from '@/lib/types';
@@ -239,49 +237,49 @@ export default function AttendancePage() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black gap-6">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse">Establishing Identity Handshake...</p>
+        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse">Establishing Identity Registry...</p>
       </div>
     );
   }
 
   return (
     <DashboardLayout user={profile as UserType}>
-      <div className="space-y-8">
+      <div className="space-y-10">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
-            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Presence Registry</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Actual Time Monitoring Enabled</p>
+            <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter leading-none">Presence Registry</h1>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">INSTITUTIONAL POPULATION MONITORING</p>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <Button variant={mode === 'marking' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-6", mode === 'marking' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setMode('marking')}>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant={mode === 'marking' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-8", mode === 'marking' ? "bg-primary text-white border-none shadow-xl shadow-primary/30" : "border-white/10 text-white hover:bg-white/5")} onClick={() => setMode('marking')}>
               <PieChart size={16} className="mr-2" /> Daily Marking
             </Button>
-            <Button variant={mode === 'history' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-6", mode === 'history' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setMode('history')}>
+            <Button variant={mode === 'history' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-8", mode === 'history' ? "bg-primary text-white border-none shadow-xl shadow-primary/30" : "border-white/10 text-white hover:bg-white/5")} onClick={() => setMode('history')}>
               <History size={16} className="mr-2" /> History Ledger
             </Button>
           </div>
         </div>
 
         {mode === 'marking' ? (
-          <Tabs defaultValue="all" onValueChange={setActiveTab} className="w-full">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8">
-              <TabsList className="bg-white/5 border border-white/10 h-16 rounded-[1.5rem] p-1 gap-1">
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="bg-white/5 border border-white/10 h-16 rounded-[1.5rem] p-1 flex gap-1 w-full lg:w-auto overflow-x-auto">
                 <TabsTrigger value="all" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">All Scholars</TabsTrigger>
                 <TabsTrigger value="boys" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">Boys</TabsTrigger>
                 <TabsTrigger value="girls" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">Girls</TabsTrigger>
-              </TabsList>
+              </Tabs>
               <div className="relative w-full max-w-md">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-                <Input placeholder="Filter identities..." className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                <Input placeholder="Filter identities by name or roll..." className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl font-bold text-white text-xs" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
               </div>
             </div>
 
-            <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5">
-              <CardHeader className="p-8 border-b border-white/5 bg-white/2">
-                <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
+            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl border">
+              <CardHeader className="p-10 border-b border-white/5 bg-white/2">
+                <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-xl">
                   <PieChart size={24} className="text-primary" /> Daily Presence Entry
                 </CardTitle>
-                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Identity registry synchronization for {dateStr}</CardDescription>
+                <CardDescription className="text-[10px] font-black uppercase tracking-widest opacity-40">Identity registry synchronization for {dateStr}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingStudents ? (
@@ -291,33 +289,33 @@ export default function AttendancePage() {
                     <Table>
                       <TableHeader className="bg-white/5">
                         <TableRow className="border-white/5">
-                          <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
-                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Registry Status</TableHead>
-                          {isStaff && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Record Action</TableHead>}
+                          <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
+                          {isStaff && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Record Action</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {filteredStudents.map((s) => (
                           <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
-                            <TableCell className="px-8 py-6">
+                            <TableCell className="px-10 py-8">
                               <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber} • {s.className}</p>
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber} • {s.className}</p>
                             </TableCell>
                             <TableCell>
                               {attendance[s.id] ? (
                                 <Badge className={cn(
-                                  "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl",
-                                  attendance[s.id] === 'Present' && "bg-green-600",
-                                  attendance[s.id] === 'Absent' && "bg-primary",
-                                  attendance[s.id] === 'Late' && "bg-amber-600"
+                                  "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl border-none shadow-lg",
+                                  attendance[s.id] === 'Present' && "bg-green-600 shadow-green-600/20",
+                                  attendance[s.id] === 'Absent' && "bg-primary shadow-primary/20",
+                                  attendance[s.id] === 'Late' && "bg-amber-600 shadow-amber-600/20"
                                 )}>{attendance[s.id]}</Badge>
-                              ) : <span className="text-muted-foreground/20 text-[10px] uppercase font-black">Awaiting Entry</span>}
+                              ) : <span className="text-muted-foreground/20 text-[9px] uppercase font-black tracking-widest italic">Awaiting Registry</span>}
                             </TableCell>
                             {isStaff && (
-                              <TableCell className="px-8 text-right">
+                              <TableCell className="px-10 text-right">
                                 <div className="flex justify-end gap-2">
                                   {['Present', 'Absent', 'Late'].map((st) => (
-                                    <Button key={st} size="sm" variant={attendance[s.id] === st ? 'default' : 'outline'} className={cn("w-10 h-10 p-0 rounded-xl border-white/10 font-black", attendance[s.id] === st && (st === 'Present' ? "bg-green-600" : st === 'Absent' ? "bg-primary" : "bg-amber-600"))} onClick={() => handleMarkAttendance(s.id, st as any)}>{st[0]}</Button>
+                                    <Button key={st} size="sm" variant={attendance[s.id] === st ? 'default' : 'outline'} className={cn("w-10 h-10 p-0 rounded-xl border-white/10 font-black uppercase text-[10px]", attendance[s.id] === st && (st === 'Present' ? "bg-green-600 text-white" : st === 'Absent' ? "bg-primary text-white" : "bg-amber-600 text-white"))} onClick={() => handleMarkAttendance(s.id, st as any)}>{st[0]}</Button>
                                   ))}
                                 </div>
                               </TableCell>
@@ -329,8 +327,8 @@ export default function AttendancePage() {
                   </div>
                 )}
                 {isStaff && filteredStudents.length > 0 && (
-                  <div className="p-8 border-t border-white/5 flex justify-end">
-                    <Button onClick={handleSave} disabled={saving} className="bg-primary px-12 h-16 rounded-2xl uppercase tracking-[0.2em] text-[10px] text-white shadow-xl shadow-primary/20">
+                  <div className="p-10 border-t border-white/5 flex justify-end">
+                    <Button onClick={handleSave} disabled={saving} className="bg-primary px-12 h-16 rounded-2xl uppercase tracking-[0.2em] text-[10px] font-black text-white shadow-2xl shadow-primary/40 hover:bg-primary/90 transition-all">
                       {saving ? <Loader2 className="animate-spin mr-2" /> : <CheckCircle2 className="mr-2" size={18} />}
                       Synchronize Registry
                     </Button>
@@ -338,26 +336,26 @@ export default function AttendancePage() {
                 )}
               </CardContent>
             </Card>
-          </Tabs>
+          </div>
         ) : (
-          <div className="space-y-8">
-            <div className="flex flex-wrap items-center gap-6 justify-between bg-zinc-950/60 p-8 rounded-[2rem] border border-white/5">
-              <div className="flex items-center gap-2 bg-white/5 p-1 rounded-2xl">
-                <Button variant={historyFilterType === 'day' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('day')}>Day</Button>
-                <Button variant={historyFilterType === 'month' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('month')}>Month</Button>
-                <Button variant={historyFilterType === 'year' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('year')}>Year</Button>
-                <Button variant={historyFilterType === 'all' ? 'default' : 'ghost'} className="h-10 rounded-xl px-4 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('all')}>All</Button>
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <div className="flex flex-wrap items-center gap-6 justify-between bg-zinc-950/60 p-8 rounded-[2rem] border border-white/5 shadow-xl">
+              <div className="flex items-center gap-2 bg-white/5 p-1 rounded-2xl border border-white/10">
+                <Button variant={historyFilterType === 'day' ? 'default' : 'ghost'} className="h-10 rounded-xl px-6 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('day')}>Day</Button>
+                <Button variant={historyFilterType === 'month' ? 'default' : 'ghost'} className="h-10 rounded-xl px-6 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('month')}>Month</Button>
+                <Button variant={historyFilterType === 'year' ? 'default' : 'ghost'} className="h-10 rounded-xl px-6 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('year')}>Year</Button>
+                <Button variant={historyFilterType === 'all' ? 'default' : 'ghost'} className="h-10 rounded-xl px-6 font-black uppercase text-[9px]" onClick={() => setHistoryFilterType('all')}>All</Button>
               </div>
               
-              <div className="flex items-center gap-4">
-                 <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryPeriod(prev => subMonths(prev, 1))}><ChevronLeft /></Button>
-                 <span className="text-[11px] font-black uppercase text-white tracking-widest">{format(historyPeriod, historyFilterType === 'month' ? "MMMM yyyy" : "yyyy")}</span>
-                 <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryPeriod(prev => addMonths(prev, 1))}><ChevronRight /></Button>
+              <div className="flex items-center gap-6">
+                 <Button variant="ghost" size="icon" className="text-primary hover:bg-primary/10 rounded-xl" onClick={() => setHistoryPeriod(prev => subMonths(prev, 1))}><ChevronLeft /></Button>
+                 <span className="text-[12px] font-black uppercase text-white tracking-[0.2em] italic">{format(historyPeriod, historyFilterType === 'month' ? "MMMM yyyy" : "yyyy")}</span>
+                 <Button variant="ghost" size="icon" className="text-primary hover:bg-primary/10 rounded-xl" onClick={() => setHistoryPeriod(prev => addMonths(prev, 1))}><ChevronRight /></Button>
               </div>
 
               <div className="flex flex-wrap items-center gap-4">
                 <Select value={historyGenderFilter} onValueChange={(v: any) => setHistoryGenderFilter(v)}>
-                  <SelectTrigger className="w-36 h-12 bg-white/5 border-white/10 rounded-xl text-white font-black uppercase text-[9px]">
+                  <SelectTrigger className="w-40 h-12 bg-white/5 border-white/10 rounded-xl text-white font-black uppercase text-[9px] tracking-widest">
                     <SelectValue placeholder="Gender" />
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-white/10 text-white">
@@ -367,7 +365,7 @@ export default function AttendancePage() {
                   </SelectContent>
                 </Select>
                 <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
-                  <SelectTrigger className="w-36 h-12 bg-white/5 border-white/10 rounded-xl text-white font-black uppercase text-[9px]">
+                  <SelectTrigger className="w-40 h-12 bg-white/5 border-white/10 rounded-xl text-white font-black uppercase text-[9px] tracking-widest">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-white/10 text-white">
@@ -380,9 +378,9 @@ export default function AttendancePage() {
               </div>
             </div>
 
-            <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5">
-               <CardHeader className="p-8 border-b border-white/5 bg-white/2">
-                <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
+            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden backdrop-blur-3xl shadow-2xl border">
+               <CardHeader className="p-10 border-b border-white/5 bg-white/2">
+                <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-xl">
                   <FileText size={24} className="text-primary" /> Permanent Presence Ledger
                 </CardTitle>
               </CardHeader>
@@ -394,27 +392,27 @@ export default function AttendancePage() {
                     <Table>
                       <TableHeader className="bg-white/5">
                         <TableRow className="border-white/5">
-                          <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
+                          <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
-                          {isStaff && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Actions</TableHead>}
+                          {isStaff && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {filteredHistory.map((r) => (
-                          <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors group">
-                            <TableCell className="px-8 py-6">
+                          <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                            <TableCell className="px-10 py-8">
                               <p className="font-black text-white uppercase italic text-sm">{r.date}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{r.day} • {r.time}</p>
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">{r.day} • {r.time}</p>
                             </TableCell>
                             <TableCell>
                               <p className="font-black text-white uppercase italic text-sm">{r.studentName}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className} ({r.gender || 'M'})</p>
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className} ({r.gender || 'M'})</p>
                             </TableCell>
                             <TableCell>
                               {editingRecordId === r.id ? (
                                 <Select value={editingStatus || r.status} onValueChange={(v: any) => setEditingStatus(v)}>
-                                  <SelectTrigger className="w-32 h-10 bg-white/10 border-white/20 rounded-xl text-white font-black uppercase text-[9px]">
+                                  <SelectTrigger className="w-36 h-10 bg-white/10 border-white/20 rounded-xl text-white font-black uppercase text-[9px]">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent className="bg-zinc-900 border-white/10 text-white">
@@ -425,39 +423,39 @@ export default function AttendancePage() {
                                 </Select>
                               ) : (
                                 <Badge className={cn(
-                                  "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl",
-                                  r.status === 'Present' && "bg-green-600",
-                                  r.status === 'Absent' && "bg-primary",
-                                  r.status === 'Late' && "bg-amber-600"
+                                  "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl border-none shadow-md",
+                                  r.status === 'Present' && "bg-green-600 shadow-green-600/10",
+                                  r.status === 'Absent' && "bg-primary shadow-primary/10",
+                                  r.status === 'Late' && "bg-amber-600 shadow-amber-600/10"
                                 )}>{r.status}</Badge>
                               )}
                             </TableCell>
                             {isStaff && (
-                              <TableCell className="px-8 text-right">
+                              <TableCell className="px-10 text-right">
                                 <div className="flex justify-end gap-2">
                                   {editingRecordId === r.id ? (
                                     <>
-                                      <Button size="sm" onClick={() => handleUpdateRecord(r)} disabled={updatingRecord} className="h-10 bg-primary text-white rounded-xl px-4 font-black uppercase text-[9px]">
-                                        {updatingRecord ? <Loader2 className="animate-spin" /> : 'Update'}
+                                      <Button size="sm" onClick={() => handleUpdateRecord(r)} disabled={updatingRecord} className="h-10 bg-primary text-white rounded-xl px-6 font-black uppercase text-[9px] shadow-lg shadow-primary/20">
+                                        {updatingRecord ? <Loader2 className="animate-spin" /> : 'Apply'}
                                       </Button>
-                                      <Button size="sm" variant="ghost" onClick={() => setEditingRecordId(null)} className="h-10 text-white rounded-xl px-4 font-black uppercase text-[9px]">Cancel</Button>
+                                      <Button size="sm" variant="ghost" onClick={() => setEditingRecordId(null)} className="h-10 text-white rounded-xl px-4 font-black uppercase text-[9px]">Abort</Button>
                                     </>
                                   ) : (
                                     <>
-                                      <Button size="icon" variant="ghost" onClick={() => { setEditingRecordId(r.id); setEditingStatus(r.status); }} className="h-10 w-10 text-muted-foreground hover:text-white rounded-xl"><Edit2 size={16} /></Button>
+                                      <Button size="icon" variant="ghost" onClick={() => { setEditingRecordId(r.id); setEditingStatus(r.status); }} className="h-10 w-10 text-muted-foreground hover:text-white rounded-xl hover:bg-white/5"><Edit2 size={16} /></Button>
                                       {isAdmin && (
                                         <AlertDialog>
                                           <AlertDialogTrigger asChild>
-                                            <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
+                                            <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl hover:bg-primary/5"><Trash2 size={16} /></Button>
                                           </AlertDialogTrigger>
-                                          <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-2xl text-white">
+                                          <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2rem] text-white">
                                             <AlertDialogHeader>
-                                              <AlertDialogTitle className="text-xl font-black uppercase">Purge Record?</AlertDialogTitle>
-                                              <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Permanently remove this entry from the historical ledger?</AlertDialogDescription>
+                                              <AlertDialogTitle className="text-xl font-black uppercase italic tracking-tighter">Purge Registry Entry?</AlertDialogTitle>
+                                              <AlertDialogDescription className="text-[11px] font-bold uppercase text-muted-foreground leading-relaxed mt-4">Permanently remove this presence record from the historical institutional ledger? Irreversible.</AlertDialogDescription>
                                             </AlertDialogHeader>
-                                            <AlertDialogFooter>
-                                              <AlertDialogCancel className="bg-white/5 border-none rounded-xl font-black uppercase text-[9px]">Abort</AlertDialogCancel>
-                                              <AlertDialogAction onClick={() => handleDeleteRecord(r.id)} className="bg-primary rounded-xl font-black uppercase text-[9px]">Confirm Purge</AlertDialogAction>
+                                            <AlertDialogFooter className="mt-8 gap-4">
+                                              <AlertDialogCancel className="bg-white/5 border-none rounded-xl font-black uppercase text-[10px] h-12">Cancel</AlertDialogCancel>
+                                              <AlertDialogAction onClick={() => handleDeleteRecord(r.id)} className="bg-primary rounded-xl font-black uppercase text-[10px] h-12 px-8">Confirm Purge</AlertDialogAction>
                                             </AlertDialogFooter>
                                           </AlertDialogContent>
                                         </AlertDialog>

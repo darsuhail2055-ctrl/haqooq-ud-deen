@@ -18,9 +18,9 @@ interface DashboardLayoutProps {
 
 function Header({ user, notificationCount }: { user: User; notificationCount: number }) {
   return (
-    <header className="sticky top-0 z-40 bg-background/60 backdrop-blur-2xl border-b border-white/5 h-20 flex items-center justify-between px-4 md:px-12 selection:bg-primary/30">
-      <div className="flex items-center gap-4">
-        <SidebarTrigger className="text-white hover:bg-white/10 rounded-xl" />
+    <header className="sticky top-0 z-40 bg-background/60 backdrop-blur-2xl border-b border-white/5 h-24 flex items-center justify-between px-6 md:px-12">
+      <div className="flex items-center gap-6">
+        <SidebarTrigger className="text-white hover:bg-white/10 rounded-2xl h-11 w-11 flex items-center justify-center border border-white/5" />
         <div className="flex-1 max-w-md hidden lg:block">
           <div className="relative group">
             <Search
@@ -28,40 +28,40 @@ function Header({ user, notificationCount }: { user: User; notificationCount: nu
               size={18}
             />
             <Input
-              placeholder="System search..."
-              className="pl-12 bg-white/5 border-white/5 h-12 focus-visible:ring-1 focus-visible:ring-primary focus-visible:bg-black transition-all rounded-2xl font-bold w-72 text-sm text-white placeholder:text-muted-foreground/50"
+              placeholder="Institutional search..."
+              className="pl-12 bg-white/5 border-white/5 h-12 focus-visible:ring-1 focus-visible:ring-primary focus-visible:bg-black transition-all rounded-2xl font-bold w-80 text-sm text-white placeholder:text-muted-foreground/30"
             />
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 md:gap-8">
+      <div className="flex items-center gap-3 md:gap-10">
         <Link href="/notices">
           <Button
             variant="ghost"
             size="icon"
-            className="relative hover:bg-primary/10 transition-all rounded-2xl h-11 w-11 group"
+            className="relative hover:bg-primary/10 transition-all rounded-2xl h-12 w-12 group border border-transparent hover:border-primary/20"
           >
-            <Bell size={20} className="text-muted-foreground group-hover:text-primary transition-colors" />
+            <Bell size={22} className="text-muted-foreground group-hover:text-primary transition-colors" />
             {notificationCount > 0 && (
-              <span className="absolute top-1 right-1 w-5 h-5 bg-primary text-[10px] text-white rounded-full border-2 border-background flex items-center justify-center font-black animate-in zoom-in shadow-lg shadow-primary/40">
+              <span className="absolute -top-1 -right-1 w-6 h-6 bg-primary text-[10px] text-white rounded-full border-2 border-background flex items-center justify-center font-black shadow-xl shadow-primary/40 animate-pulse">
                 {notificationCount > 9 ? '9+' : notificationCount}
               </span>
             )}
           </Button>
         </Link>
 
-        <div className="h-8 w-px bg-white/10 mx-1 hidden sm:block"></div>
+        <div className="h-10 w-px bg-white/10 mx-2 hidden sm:block"></div>
 
         <Link
           href="/profile"
-          className="flex items-center gap-3 hover:bg-white/5 p-1.5 rounded-2xl transition-all border border-transparent hover:border-white/10"
+          className="flex items-center gap-4 hover:bg-white/5 p-1.5 rounded-2xl transition-all border border-transparent hover:border-white/10 group"
         >
           <div className="text-right hidden sm:block">
-            <p className="text-xs font-black leading-none tracking-tight text-white uppercase italic">
+            <p className="text-[12px] font-black leading-none tracking-tight text-white uppercase italic group-hover:text-primary transition-colors">
               {user?.name?.split(' ')[0] || 'Member'}
             </p>
-            <p className="text-[8px] text-primary mt-1 uppercase tracking-widest font-black opacity-90">
+            <p className="text-[9px] text-primary mt-1.5 uppercase tracking-widest font-black opacity-60">
               {user?.role?.replace('_', ' ')}
             </p>
           </div>
@@ -71,7 +71,7 @@ function Header({ user, notificationCount }: { user: User; notificationCount: nu
             role={user?.role} 
             gender={user?.gender} 
             size="md"
-            className="group-hover:scale-105 active:scale-95 transition-transform"
+            className="ring-2 ring-transparent group-hover:ring-primary/20 transition-all"
           />
         </Link>
       </div>
@@ -100,14 +100,16 @@ export function DashboardLayout({ children, user }: DashboardLayoutProps) {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen bg-black flex w-full text-white font-body">
+      <div className="min-h-screen bg-black flex w-full text-white font-body selection:bg-primary/20">
         <AppSidebar role={user.role} />
         
         <div className="flex-1 flex flex-col min-w-0">
           <Header user={user} notificationCount={notificationCount} />
           
-          <main className="p-4 md:p-12 flex-1 animate-in fade-in duration-700 slide-in-from-bottom-2 pb-28 md:pb-12 scroll-smooth">
-            {children}
+          <main className="p-6 md:p-12 flex-1 animate-in fade-in duration-700 pb-32 md:pb-12 scroll-smooth">
+            <div className="max-w-[1600px] mx-auto">
+              {children}
+            </div>
           </main>
           
           <MobileNav role={user.role} />
