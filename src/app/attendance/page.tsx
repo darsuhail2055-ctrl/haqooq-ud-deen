@@ -8,27 +8,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PieChart, History, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, Edit2, Trash2, Loader2, Clock } from 'lucide-react';
+import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { format, addMonths, subMonths } from 'date-fns';
+import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit, updateDoc } from 'firebase/firestore';
-import { Student, AttendanceRecord, User as UserType, NotificationRecord } from '@/lib/types';
+import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit } from 'firebase/firestore';
+import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
   
-  const [date, setDate] = useState<Date>(new Date());
-  const [historyPeriod, setHistoryPeriod] = useState<Date>(new Date());
-  const [historyFilterType, setHistoryFilterType] = useState<'day' | 'month' | 'year' | 'all'>('month');
-  
+  const [date] = useState<Date>(new Date());
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('all');
@@ -47,12 +43,19 @@ export default function AttendancePage() {
   const isParent = role === 'PARENT';
   const isStudent = role === 'STUDENT';
 
+  // Strict role check: Non-staff cannot mark attendance
+  useEffect(() => {
+    if (profile && !isStaff) {
+      setMode('history');
+    }
+  }, [profile, isStaff]);
+
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
     if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
-    if (isStudent && user?.uid) return query(studentsRef, where('id', '==', user.uid));
+    if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
     return null;
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid]);
   
@@ -64,25 +67,26 @@ export default function AttendancePage() {
     if (!db || !profile) return null;
     const attRef = collection(db, 'attendance');
     
-    if (mode === 'marking') {
+    if (mode === 'marking' && isStaff) {
       return query(attRef, where('date', '==', dateStr));
     } else {
       let q = query(attRef, orderBy('date', 'desc'));
       if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
       if (isStudent && user?.uid) q = query(q, where('studentId', '==', user?.uid));
-      return query(q, limit(1000));
+      if (!isStaff && !isParent && !isStudent) return null;
+      return query(q, limit(500));
     }
   }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
 
   useEffect(() => {
-    if (mode === 'marking') {
+    if (mode === 'marking' && isStaff) {
       const map: Record<string, string> = {};
       records?.forEach(r => { if (r.studentId) map[r.studentId] = r.status; });
       setAttendance(map);
     }
-  }, [records, mode]);
+  }, [records, mode, isStaff]);
 
   const filteredStudents = useMemo(() => {
     if (!students) return [];
@@ -97,6 +101,7 @@ export default function AttendancePage() {
   }, [students, activeTab, searchTerm]);
 
   const handleMarkAttendance = (studentId: string, status: 'Present' | 'Absent' | 'Late') => {
+    if (!isStaff) return;
     setAttendance(prev => ({ ...prev, [studentId]: status }));
   };
 
@@ -175,16 +180,18 @@ export default function AttendancePage() {
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">INSTITUTIONAL POPULATION MONITORING</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant={mode === 'marking' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] px-8", mode === 'marking' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setMode('marking')}>
-              <PieChart size={16} className="mr-2" /> Daily Marking
-            </Button>
+            {isStaff && (
+              <Button variant={mode === 'marking' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] px-8", mode === 'marking' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setMode('marking')}>
+                <PieChart size={16} className="mr-2" /> Daily Marking
+              </Button>
+            )}
             <Button variant={mode === 'history' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] px-8", mode === 'history' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setMode('history')}>
-              <History size={16} className="mr-2" /> History Ledger
+              <History size={16} className="mr-2" /> Presence History
             </Button>
           </div>
         </div>
 
-        {mode === 'marking' ? (
+        {mode === 'marking' && isStaff ? (
           <div className="space-y-8 animate-in fade-in duration-500">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full lg:w-auto">
@@ -217,7 +224,7 @@ export default function AttendancePage() {
                         <TableRow className="border-white/5">
                           <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
-                          {isStaff && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
+                          <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -237,22 +244,20 @@ export default function AttendancePage() {
                                 )}>{attendance[s.id]}</Badge>
                               ) : <span className="text-muted-foreground/20 text-[9px] uppercase font-black italic">Awaiting Registry</span>}
                             </TableCell>
-                            {isStaff && (
-                              <TableCell className="px-10 text-right">
-                                <div className="flex justify-end gap-2">
-                                  {['Present', 'Absent', 'Late'].map((st) => (
-                                    <Button key={st} size="sm" variant={attendance[s.id] === st ? 'default' : 'outline'} className={cn("w-10 h-10 p-0 rounded-xl border-white/10 font-black", attendance[s.id] === st && (st === 'Present' ? "bg-green-600" : st === 'Absent' ? "bg-primary" : "bg-amber-600"))} onClick={() => handleMarkAttendance(s.id, st as any)}>{st[0]}</Button>
-                                  ))}
-                                </div>
-                              </TableCell>
-                            )}
+                            <TableCell className="px-10 text-right">
+                              <div className="flex justify-end gap-2">
+                                {['Present', 'Absent', 'Late'].map((st) => (
+                                  <button key={st} onClick={() => handleMarkAttendance(s.id, st as any)} className={cn("w-10 h-10 rounded-xl border border-white/10 font-black text-[10px] transition-all", attendance[s.id] === st ? (st === 'Present' ? "bg-green-600 text-white" : st === 'Absent' ? "bg-primary text-white" : "bg-amber-600 text-white") : "bg-white/5 text-muted-foreground hover:bg-white/10")}>{st[0]}</button>
+                                ))}
+                              </div>
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
                     </Table>
                   </div>
                 )}
-                {isStaff && filteredStudents.length > 0 && (
+                {filteredStudents.length > 0 && (
                   <div className="p-10 border-t border-white/5 flex justify-end">
                     <Button onClick={handleSave} disabled={saving} className="bg-primary px-12 h-16 rounded-2xl uppercase text-[10px] font-black text-white shadow-2xl shadow-primary/40">
                       {saving ? <Loader2 className="animate-spin mr-2" /> : <CheckCircle2 className="mr-2" size={18} />}
@@ -268,7 +273,7 @@ export default function AttendancePage() {
              <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
                <CardHeader className="p-10 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic text-xl">
-                  <FileText size={24} className="text-primary" /> Permanent Presence Ledger
+                  <FileText size={24} className="text-primary" /> {isStudent ? 'My Attendance Ledger' : isParent ? 'Child Presence History' : 'Institutional Presence Ledger'}
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
@@ -325,6 +330,13 @@ export default function AttendancePage() {
                             )}
                           </TableRow>
                         ))}
+                        {!records?.length && (
+                          <TableRow>
+                            <TableCell colSpan={isAdmin ? 4 : 3} className="py-24 text-center opacity-20">
+                              <p className="text-[10px] font-black uppercase italic">Ledger Empty</p>
+                            </TableCell>
+                          </TableRow>
+                        )}
                       </TableBody>
                     </Table>
                   </div>
