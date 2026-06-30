@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -13,7 +14,7 @@ import {
   CheckCircle2, XCircle, AlertCircle, IndianRupee
 } from 'lucide-react';
 import { collection, query, doc, where, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
-import { User, Student, AttendanceRecord, Notice } from '@/lib/types';
+import { User, Student, AttendanceRecord, Notice, FeeTransaction } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
@@ -33,11 +34,13 @@ export default function Dashboard() {
   const [linkRollId, setLinkRollId] = useState('');
   const [isLinking, setIsLinking] = useState(false);
   
-  // Temporal state to prevent hydration mismatch
   const [todayDate, setTodayDate] = useState<string | null>(null);
+  const [activeMonthId, setActiveMonthId] = useState<string | null>(null);
 
   useEffect(() => {
-    setTodayDate(format(new Date(), 'yyyy-MM-dd'));
+    const now = new Date();
+    setTodayDate(format(now, 'yyyy-MM-dd'));
+    setActiveMonthId(format(now, 'yyyy-MM'));
   }, []);
 
   const profileRef = useMemoFirebase(() => {
@@ -86,6 +89,20 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
+  // Monthly Fee Query
+  const monthlyFeesQuery = useMemoFirebase(() => {
+    if (!db || !profileData || !activeMonthId) return null;
+    const feeRef = collection(db, 'feeHistory');
+    if (isStaff) return query(feeRef, where('monthId', '==', activeMonthId));
+    if (isParent && profileData.studentIds?.length) {
+      return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', 'in', profileData.studentIds));
+    }
+    if (isStudent) return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', '==', user?.uid));
+    return null;
+  }, [db, isStaff, isParent, isStudent, activeMonthId, profileData?.studentIds, user?.uid]);
+
+  const { data: monthlyFees } = useCollection<FeeTransaction>(monthlyFeesQuery);
+
   const noticesQuery = useMemoFirebase(() => {
     if (!db) return null;
     return query(collection(db, 'notices'), orderBy('timestamp', 'desc'), limit(5));
@@ -110,48 +127,47 @@ export default function Dashboard() {
       girlsAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Female').length || 0,
       girlsLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Female').length || 0,
 
-      overallTotalFee: 0,
-      overallPaidFee: 0,
-      overallPendingFee: 0,
-      overallPaidCount: 0,
-      overallPendingCount: 0,
+      monthlyPaid: 0,
+      monthlyPending: 0,
+      monthlySettled: 0,
+      monthlyPendingCount: 0,
 
-      boysTotalFee: 0,
-      boysPaidFee: 0,
-      boysPendingFee: 0,
+      boysMonthlyPaid: 0,
+      boysMonthlyPending: 0,
+      boysMonthlySettled: 0,
 
-      girlsTotalFee: 0,
-      girlsPaidFee: 0,
-      girlsPendingFee: 0,
+      girlsMonthlyPaid: 0,
+      girlsMonthlyPending: 0,
+      girlsMonthlySettled: 0,
     };
     
     if (registryList) {
       registryList.forEach(st => {
-        const total = st.totalFee || 0;
-        const paid = st.paidFee || 0;
-        const pending = Math.max(0, total - paid);
+        const record = monthlyFees?.find(f => f.studentId === st.id);
+        const assigned = st.totalFee || 0;
+        const paid = record?.amountPaid || 0;
+        const pending = Math.max(0, assigned - paid);
+        const settled = record?.status === 'Settled';
 
-        s.overallTotalFee += total;
-        s.overallPaidFee += paid;
-        s.overallPendingFee += pending;
-
-        if (paid >= total && total > 0) s.overallPaidCount++;
-        else s.overallPendingCount++;
+        s.monthlyPaid += paid;
+        s.monthlyPending += pending;
+        if (settled) s.monthlySettled++;
+        else s.monthlyPendingCount++;
 
         if (st.gender === 'Male') {
-          s.boysTotalFee += total;
-          s.boysPaidFee += paid;
-          s.boysPendingFee += pending;
-        } else if (st.gender === 'Female') {
-          s.girlsTotalFee += total;
-          s.girlsPaidFee += paid;
-          s.girlsPendingFee += pending;
+          s.boysMonthlyPaid += paid;
+          s.boysMonthlyPending += pending;
+          if (settled) s.boysMonthlySettled++;
+        } else {
+          s.girlsMonthlyPaid += paid;
+          s.girlsMonthlyPending += pending;
+          if (settled) s.girlsMonthlySettled++;
         }
       });
     }
     
     return s;
-  }, [registryList, presenceList]);
+  }, [registryList, presenceList, monthlyFees]);
 
   const handleLinkStudent = async () => {
     if (!db || !user || !linkRollId || !profileData) return;
@@ -258,16 +274,34 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 💰 OVERALL FEE SUMMARY */}
+            {/* 💰 MONTHLY FEE SUMMARY */}
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Global Financial Registry</h2>
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Monthly Settlement (Current Cycle)</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard title="Total Collected" value={`₹${stats.overallPaidFee}`} label="Overall Revenue" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
-                <StatCard title="Total Pending" value={`₹${stats.overallPendingFee}`} label="Awaiting Settlement" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
-                <StatCard title="Paid Scholars" value={stats.overallPaidCount.toString()} label="Settled Accounts" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
-                <StatCard title="Pending Scholars" value={stats.overallPendingCount.toString()} label="Active Debtors" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+                <StatCard title="Monthly Paid" value={`₹${stats.monthlyPaid}`} label="Active Collection" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
+                <StatCard title="Monthly Pending" value={`₹${stats.monthlyPending}`} label="Outstanding Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
+                <StatCard title="Settled Scholars" value={stats.monthlySettled.toString()} label="Cleared Profiles" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Pending Scholars" value={stats.monthlyPendingCount.toString()} label="Awaiting Payment" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
               </div>
             </section>
+
+            {/* 👦👧 GENDER-WISE FEES */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+               <section className="space-y-8">
+                  <h2 className="text-lg font-black text-blue-500 uppercase italic flex items-center gap-3"><IndianRupee /> Boys Monthly Stats</h2>
+                  <div className="grid grid-cols-2 gap-4">
+                     <StatCard title="Boys Paid" value={`₹${stats.boysMonthlyPaid}`} label="Male Collection" icon={<Wallet size={16}/>} color="bg-zinc-950" iconColor="text-blue-500" />
+                     <StatCard title="Boys Pending" value={`₹${stats.boysMonthlyPending}`} label="Male Debt" icon={<TrendingUp size={16}/>} color="bg-zinc-950" iconColor="text-blue-500" />
+                  </div>
+               </section>
+               <section className="space-y-8">
+                  <h2 className="text-lg font-black text-pink-500 uppercase italic flex items-center gap-3"><IndianRupee /> Girls Monthly Stats</h2>
+                  <div className="grid grid-cols-2 gap-4">
+                     <StatCard title="Girls Paid" value={`₹${stats.girlsMonthlyPaid}`} label="Female Collection" icon={<Wallet size={16}/>} color="bg-zinc-950" iconColor="text-pink-500" />
+                     <StatCard title="Girls Pending" value={`₹${stats.girlsMonthlyPending}`} label="Female Debt" icon={<TrendingUp size={16}/>} color="bg-zinc-950" iconColor="text-pink-500" />
+                  </div>
+               </section>
+            </div>
 
           </div>
         )}
@@ -281,7 +315,8 @@ export default function Dashboard() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   {registryList.map(scholar => {
                     const attToday = presenceList?.find(a => a.studentId === scholar.id);
-                    const isPaid = (scholar.paidFee || 0) >= (scholar.totalFee || 0) && (scholar.totalFee || 0) > 0;
+                    const feeRecord = monthlyFees?.find(f => f.studentId === scholar.id);
+                    const isSettled = feeRecord?.status === 'Settled';
                     
                     return (
                       <Card key={scholar.id} className="bg-zinc-950 border-white/5 rounded-[3rem] p-10 hover:border-primary/30 transition-all border shadow-2xl relative overflow-hidden group">
@@ -297,21 +332,21 @@ export default function Dashboard() {
                         </div>
                         <div className="grid grid-cols-2 gap-6 relative z-10">
                           <div className="bg-white/5 rounded-3xl p-6 border border-white/5">
-                            <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Presence Status</p>
+                            <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Presence Today</p>
                             <Badge className={cn(
                               "font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg",
                               attToday?.status === 'Present' ? "bg-green-600 shadow-green-600/20" : attToday?.status === 'Absent' ? "bg-primary shadow-primary/20" : "bg-zinc-800"
                             )}>
-                              {attToday?.status || "Awaiting Data"}
+                              {attToday?.status || "Awaiting Registry"}
                             </Badge>
                           </div>
                           <div className="bg-white/5 rounded-3xl p-6 border border-white/5">
-                            <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Settlement Status</p>
+                            <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">{format(new Date(), 'MMM yyyy')} Status</p>
                             <Badge className={cn(
                               "font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg",
-                              isPaid ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20"
+                              isSettled ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20"
                             )}>
-                              {isPaid ? "Settled" : `Pending: ₹${Math.max(0, (scholar.totalFee || 0) - (scholar.paidFee || 0))}`}
+                              {isSettled ? "Settled" : `Pending: ₹${Math.max(0, (scholar.totalFee || 0) - (feeRecord?.amountPaid || 0))}`}
                             </Badge>
                           </div>
                         </div>

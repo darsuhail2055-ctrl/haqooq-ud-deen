@@ -15,8 +15,8 @@
         "gender": { "type": "string", "enum": ["Male", "Female"] },
         "studentIds": { "type": "array", "items": { "type": "string" } },
         "fcmToken": { "type": "string", "description": "Device token for push notifications" },
-        "totalFee": { "type": "number" },
-        "paidFee": { "type": "number" }
+        "totalFee": { "type": "number", "description": "Standard monthly fee assigned" },
+        "paidFee": { "type": "number", "description": "Total historical paid amount" }
       },
       "required": ["id", "name", "email", "role"]
     },
@@ -49,14 +49,14 @@
         "section": { "type": "string" },
         "parentId": { "type": "string" },
         "gender": { "type": "string", "enum": ["Male", "Female"] },
-        "totalFee": { "type": "number" },
-        "paidFee": { "type": "number" }
+        "totalFee": { "type": "number", "description": "Standard monthly fee assigned" },
+        "paidFee": { "type": "number", "description": "Total historical paid amount" }
       },
       "required": ["id", "name", "rollNumber", "className", "section", "gender"]
     },
     "FeeTransaction": {
       "title": "Fee Transaction",
-      "description": "A single payment record for audit purposes.",
+      "description": "A monthly fee record and audit trail.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -67,13 +67,16 @@
         "gender": { "type": "string", "enum": ["Male", "Female"] },
         "amountPaid": { "type": "number" },
         "remainingFee": { "type": "number" },
-        "status": { "type": "string", "enum": ["Paid", "Partial", "Unpaid"] },
+        "status": { "type": "string", "enum": ["Paid", "Partial", "Unpaid", "Settled"] },
         "timestamp": { "type": "string" },
         "date": { "type": "string" },
         "time": { "type": "string" },
         "recordedBy": { "type": "string" },
         "recordedByName": { "type": "string" },
-        "paymentMethod": { "type": "string" }
+        "monthId": { "type": "string" },
+        "monthName": { "type": "string" },
+        "validFrom": { "type": "string" },
+        "validTo": { "type": "string" }
       }
     }
   },
@@ -99,7 +102,7 @@
     },
     "/feeHistory/{transactionId}": {
       "schema": "FeeTransaction",
-      "description": "Permanent financial audit trail."
+      "description": "Monthly fee records and payment history."
     }
   }
 }

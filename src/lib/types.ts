@@ -75,13 +75,20 @@ export interface FeeTransaction {
   gender: Gender;
   amountPaid: number;
   remainingFee: number;
-  status: 'Paid' | 'Unpaid' | 'Partial';
+  status: 'Paid' | 'Unpaid' | 'Partial' | 'Settled';
   date: string;
   time: string;
   timestamp: string;
   recordedBy: string;
   recordedByName: string;
   paymentMethod?: string;
+  // Monthly Tracking Fields
+  monthId: string; // e.g. "2024-06"
+  monthName: string; // e.g. "June 2024"
+  monthStartDate: string;
+  monthEndDate: string;
+  validFrom: string;
+  validTo: string;
 }
 
 export interface Notice {
