@@ -54,48 +54,36 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Registry Query with Strict Handshake Guard
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
-    if (isParent) {
-      if (!profileData.studentIds || profileData.studentIds.length === 0) return null;
-      return query(studentsRef, where('id', 'in', profileData.studentIds));
-    }
-    if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
+    if (isParent && profileData.studentIds?.length) return query(studentsRef, where('id', 'in', profileData.studentIds));
+    if (isStudent && user?.uid) return query(studentsRef, where('id', '==', user.uid));
     return null;
-  }, [db, profileData?.id, profileData?.role, profileData?.studentIds, isStaff, isParent, isStudent, user?.uid]);
+  }, [db, !!profileData, isStaff, isParent, isStudent, user?.uid, profileData?.studentIds]);
   
   const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
-  // Presence Query with Strict Handshake Guard
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
     if (isStaff) return query(attRef, where('date', '==', todayDate));
-    if (isParent) {
-      if (!profileData.studentIds || profileData.studentIds.length === 0) return null;
-      return query(attRef, where('date', '==', todayDate), where('studentId', 'in', profileData.studentIds));
-    }
-    if (isStudent) return query(attRef, where('date', '==', todayDate), where('studentId', '==', user?.uid));
+    if (isParent && profileData.studentIds?.length) return query(attRef, where('date', '==', todayDate), where('studentId', 'in', profileData.studentIds));
+    if (isStudent && user?.uid) return query(attRef, where('date', '==', todayDate), where('studentId', '==', user.uid));
     return null;
-  }, [db, profileData?.id, profileData?.role, profileData?.studentIds, todayDate, isStaff, isParent, isStudent, user?.uid]);
+  }, [db, !!profileData, todayDate, isStaff, isParent, isStudent, user?.uid, profileData?.studentIds]);
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Fee Query with Strict Handshake Guard
   const monthlyFeesQuery = useMemoFirebase(() => {
     if (!db || !profileData || !activeMonthId) return null;
     const feeRef = collection(db, 'feeHistory');
     if (isStaff) return query(feeRef, where('monthId', '==', activeMonthId));
-    if (isParent) {
-      if (!profileData.studentIds || profileData.studentIds.length === 0) return null;
-      return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', 'in', profileData.studentIds));
-    }
-    if (isStudent) return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', '==', user?.uid));
+    if (isParent && profileData.studentIds?.length) return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', 'in', profileData.studentIds));
+    if (isStudent && user?.uid) return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', '==', user.uid));
     return null;
-  }, [db, profileData?.id, profileData?.role, profileData?.studentIds, activeMonthId, isStaff, isParent, isStudent, user?.uid]);
+  }, [db, !!profileData, activeMonthId, isStaff, isParent, isStudent, user?.uid, profileData?.studentIds]);
 
   const { data: monthlyFees } = useCollection<FeeTransaction>(monthlyFeesQuery);
 
@@ -105,7 +93,6 @@ export default function Dashboard() {
   }, [db]);
   const { data: recentNotices } = useCollection<Notice>(noticesQuery);
 
-  // Dashboard Stats Engine
   const stats = useMemo(() => {
     const s = {
       total: registryList?.length || 0,
@@ -115,28 +102,23 @@ export default function Dashboard() {
       absent: 0,
       late: 0,
       boysPresent: 0,
-      boysAbsent: 0,
-      boysLate: 0,
       girlsPresent: 0,
-      girlsAbsent: 0,
-      girlsLate: 0,
       monthlyPaid: 0,
       monthlyPending: 0,
       monthlySettled: 0,
-      monthlyPendingCount: 0,
       boysPaid: 0,
-      boysPending: 0,
       girlsPaid: 0,
+      boysPending: 0,
       girlsPending: 0,
     };
 
     if (!registryList) return s;
 
-    const feeMap: Record<string, number> = {};
-    const settledSet = new Set<string>();
+    const feeMap: Record<string, { paid: number, status: string }> = {};
     monthlyFees?.forEach(f => {
-      feeMap[f.studentId] = (feeMap[f.studentId] || 0) + f.amountPaid;
-      if (f.status === 'Settled') settledSet.add(f.studentId);
+      if (!feeMap[f.studentId]) feeMap[f.studentId] = { paid: 0, status: '' };
+      feeMap[f.studentId].paid += f.amountPaid;
+      if (f.status === 'Settled') feeMap[f.studentId].status = 'Settled';
     });
 
     const presenceMap: Record<string, string> = {};
@@ -152,21 +134,18 @@ export default function Dashboard() {
         if (isMale) s.boysPresent++; else s.girlsPresent++;
       } else if (status === 'Absent') {
         s.absent++;
-        if (isMale) s.boysAbsent++; else s.girlsAbsent++;
       } else if (status === 'Late') {
         s.late++;
-        if (isMale) s.boysLate++; else s.girlsLate++;
       }
 
       const assigned = st.totalFee || 0;
-      const paid = feeMap[st.id] || 0;
+      const paid = feeMap[st.id]?.paid || 0;
       const pending = Math.max(0, assigned - paid);
-      const isSettled = settledSet.has(st.id) || (paid >= assigned && assigned > 0);
+      const isSettled = feeMap[st.id]?.status === 'Settled' || (paid >= assigned && assigned > 0);
 
       s.monthlyPaid += paid;
       s.monthlyPending += pending;
       if (isSettled) s.monthlySettled++;
-      else s.monthlyPendingCount++;
 
       if (isMale) {
         s.boysPaid += paid;
@@ -202,7 +181,7 @@ export default function Dashboard() {
       batch.update(parentRef, { studentIds: newStudentIds });
       batch.update(studentRef, { parentId: user.uid });
       await batch.commit();
-      toast({ title: "Enrollment Complete" });
+      toast({ title: "Enrollment Linked" });
       setLinkRollId('');
       setIsLinkDialogOpen(false);
     } catch (e) {
@@ -233,7 +212,7 @@ export default function Dashboard() {
           </div>
           {isParent && (
             <Button onClick={() => setIsLinkDialogOpen(true)} className="bg-primary text-white h-14 px-10 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-2xl shadow-primary/40">
-              <Plus size={18} className="mr-2" /> Associate New Scholar
+              <Plus size={18} className="mr-2" /> Associate Scholar
             </Button>
           )}
         </div>
@@ -241,28 +220,30 @@ export default function Dashboard() {
         {isStaff && (
           <div className="space-y-20 animate-in fade-in duration-700">
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Users className="text-primary" /> Registry Summary</h2>
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Users className="text-primary" /> Registry Analytics</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <StatCard title="Total Students" value={stats.total.toString()} label="Institutional Population" icon={<Users />} color="bg-zinc-950" iconColor="text-primary" />
-                <StatCard title="Total Boys" value={stats.boys.toString()} label="Male Registry" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-blue-500" />
-                <StatCard title="Total Girls" value={stats.girls.toString()} label="Female Registry" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-pink-500" />
+                <StatCard title="Total Students" value={stats.total.toString()} label="Global Registry" icon={<Users />} color="bg-zinc-950" iconColor="text-primary" />
+                <StatCard title="Boys Registry" value={stats.boys.toString()} label="Male Scholars" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-blue-500" />
+                <StatCard title="Girls Registry" value={stats.girls.toString()} label="Female Scholars" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-pink-500" />
               </div>
             </section>
+
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><ShieldCheck className="text-primary" /> Overall Presence Summary</h2>
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><ShieldCheck className="text-primary" /> Presence Overview</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <StatCard title="Overall Present" value={stats.present.toString()} label="Verified Presence" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
-                <StatCard title="Overall Absent" value={stats.absent.toString()} label="Missing Identity" icon={<XCircle />} color="bg-zinc-950" iconColor="text-primary" />
-                <StatCard title="Overall Late" value={stats.late.toString()} label="Temporal Delay" icon={<Clock />} color="bg-zinc-950" iconColor="text-amber-500" />
+                <StatCard title="Boys Present" value={stats.boysPresent.toString()} label="Male Presence" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-blue-400" />
+                <StatCard title="Girls Present" value={stats.girlsPresent.toString()} label="Female Presence" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-pink-400" />
               </div>
             </section>
+
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Financial Settlement Ledger</h2>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <StatCard title="Total Collected" value={`₹${stats.monthlyPaid}`} label="Global Paid" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
-                <StatCard title="Total Pending" value={`₹${stats.monthlyPending}`} label="Global Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
-                <StatCard title="Paid Scholars" value={stats.monthlySettled.toString()} label="Cleared Profiles" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
-                <StatCard title="Pending Scholars" value={stats.monthlyPendingCount.toString()} label="Awaiting Settlement" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Monthly Financial Settlement</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <StatCard title="Boys Collection" value={`₹${stats.boysPaid}`} label="Male Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-blue-500" />
+                <StatCard title="Girls Collection" value={`₹${stats.girlsPaid}`} label="Female Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-pink-500" />
+                <StatCard title="Total Pending" value={`₹${stats.monthlyPending}`} label="Global Institutional Debt" icon={<TrendingUp />} color="bg-primary text-white" iconColor="text-white" />
+                <StatCard title="Settled Scholars" value={stats.monthlySettled.toString()} label="Cleared Profiles" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
               </div>
             </section>
           </div>
@@ -272,7 +253,7 @@ export default function Dashboard() {
           <div className="space-y-16 animate-in fade-in duration-700">
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                <GraduationCap className="text-primary" /> {isStudent ? 'My Scholar Identity' : 'Scholar Network Details'}
+                <GraduationCap className="text-primary" /> {isStudent ? 'My Scholar Identity' : 'Associated Scholars'}
               </h2>
               {registryList && registryList.length > 0 ? (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -307,8 +288,8 @@ export default function Dashboard() {
               ) : (
                 <div className="flex flex-col items-center justify-center py-32 bg-zinc-950/40 rounded-[3rem] border-2 border-dashed border-white/5 gap-6 text-center">
                   <ShieldAlert className="text-white/5" size={100} />
-                  <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">No scholars associated with this registry.</p>
-                  {isParent && <Button onClick={() => setIsLinkDialogOpen(true)} className="rounded-xl bg-primary text-white font-black uppercase text-[10px] h-12 px-8 hover:bg-primary/90 transition-colors">Enroll Scholar</Button>}
+                  <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">No scholars associated with this identity registry.</p>
+                  {isParent && <Button onClick={() => setIsLinkDialogOpen(true)} className="rounded-xl bg-primary text-white font-black uppercase text-[10px] h-12 px-8">Associate Scholar</Button>}
                 </div>
               )}
             </section>
@@ -334,10 +315,10 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="space-y-8">
-             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Clock className="text-primary" /> Session Snapshot</h2>
+             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Clock className="text-primary" /> Session Registry</h2>
              <Card className="bg-white/2 border border-white/10 rounded-[2.5rem] p-8 space-y-6 backdrop-blur-3xl shadow-2xl">
                 <div className="flex justify-between items-center pb-4 border-b border-white/5">
-                   <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Identity Registry</p>
+                   <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Identity</p>
                    <p className="text-[10px] font-black text-white uppercase">{profileData?.name}</p>
                 </div>
                 <div className="flex justify-between items-center pb-4 border-b border-white/5">
@@ -361,8 +342,8 @@ export default function Dashboard() {
             </div>
             <DialogFooter className="gap-4">
               <Button variant="ghost" onClick={() => setIsLinkDialogOpen(false)} className="font-black uppercase tracking-widest text-[10px] text-white h-14 rounded-2xl">Abort</Button>
-              <Button onClick={handleLinkStudent} disabled={isLinking} className="bg-primary text-white h-14 px-12 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">
-                {isLinking ? <Loader2 className="animate-spin" /> : "Confirm Linkage"}
+              <Button onClick={handleLinkStudent} disabled={isLinking} className="bg-primary text-white h-14 px-12 rounded-2xl font-black uppercase tracking-widest text-[10px]">
+                {isLinking ? <Loader2 className="animate-spin" /> : "Confirm Handshake"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -382,7 +363,7 @@ function StatCard({ title, value, icon, label, color, iconColor }: { title: stri
         </div>
         <div className="space-y-1">
           <p className="text-[10px] font-black uppercase tracking-widest opacity-70 italic">{title}</p>
-          <p className="text-4xl font-black italic tracking-tighter leading-none">{value}</p>
+          <p className="text-3xl font-black italic tracking-tighter leading-none">{value}</p>
         </div>
       </CardContent>
     </Card>

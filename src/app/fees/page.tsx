@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,9 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   Loader2, Wallet, Save, TrendingUp, 
   IndianRupee, History, ClipboardList, 
-  ArrowUpRight, Calendar, Filter, Trash2, Search, CheckCircle2, ShieldAlert
+  Calendar, Filter, Search, CheckCircle2, ShieldAlert, PieChart, Users, User as UserIcon
 } from 'lucide-react';
-import { collection, doc, writeBatch, query, where, orderBy, limit, deleteDoc } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, where, orderBy, limit } from 'firebase/firestore';
 import { User, Student, FeeTransaction } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -30,13 +30,15 @@ export default function FeesPage() {
   const [viewMode, setViewMode] = useState<'ledger' | 'history'>('ledger');
   const [bulkSaving, setBulkSaving] = useState(false);
   const [localChanges, setLocalChanges] = useState<Record<string, number>>({});
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [selectedDate] = useState(() => new Date());
   const monthId = format(selectedDate, 'yyyy-MM');
   const monthName = format(selectedDate, 'MMMM yyyy');
 
   // History Filters
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
+  const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historyStudentFilter, setHistoryStudentFilter] = useState<string>('');
+  const [historyClassFilter, setHistoryClassFilter] = useState<string>('ALL');
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -56,41 +58,33 @@ export default function FeesPage() {
     }
   }, [profile, isStaff]);
 
-  // Students Query with Strict Handshake Guard
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
-    if (isParent) {
-      if (!profile.studentIds || profile.studentIds.length === 0) return null;
-      return query(studentsRef, where('id', 'in', profile.studentIds));
-    }
-    if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
+    if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
+    if (isStudent && user?.uid) return query(studentsRef, where('id', '==', user.uid));
     return null;
-  }, [db, profile?.id, profile?.role, profile?.studentIds, isStaff, isStudent, isParent, user?.uid]);
+  }, [db, !!profile, isStaff, isStudent, isParent, user?.uid, profile?.studentIds]);
 
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
 
-  // History Query with Strict Handshake Guard
-  const monthlyHistoryQuery = useMemoFirebase(() => {
+  const historyQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const histRef = collection(db, 'feeHistory');
-    
     let q = query(histRef, orderBy('timestamp', 'desc'));
     
-    if (isParent) {
-      if (!profile.studentIds || profile.studentIds.length === 0) return null;
+    if (isParent && profile.studentIds?.length) {
       q = query(q, where('studentId', 'in', profile.studentIds));
-    } else if (isStudent) {
-      if (!user?.uid) return null;
+    } else if (isStudent && user?.uid) {
       q = query(q, where('studentId', '==', user.uid));
     }
     
     if (!isStaff && !isParent && !isStudent) return null;
-    return query(q, limit(100));
-  }, [db, profile?.id, profile?.role, profile?.studentIds, isStaff, isParent, isStudent, user?.uid]);
+    return query(q, limit(200));
+  }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
 
-  const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(monthlyHistoryQuery);
+  const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(historyQuery);
 
   const ledgerMap = useMemo(() => {
     const map: Record<string, { paid: number, transactions: FeeTransaction[] }> = {};
@@ -103,6 +97,46 @@ export default function FeesPage() {
     });
     return map;
   }, [historyRecords, monthId]);
+
+  const filteredHistory = useMemo(() => {
+    if (!historyRecords) return [];
+    return historyRecords.filter(tx => {
+      const matchesStatus = historyStatusFilter === 'ALL' || tx.status === historyStatusFilter;
+      const matchesGender = historyGenderFilter === 'ALL' || tx.gender === historyGenderFilter;
+      const matchesStudent = !historyStudentFilter || tx.studentName?.toLowerCase().includes(historyStudentFilter.toLowerCase());
+      const matchesClass = historyClassFilter === 'ALL' || tx.className === historyClassFilter;
+      return matchesStatus && matchesGender && matchesStudent && matchesClass;
+    });
+  }, [historyRecords, historyStatusFilter, historyGenderFilter, historyStudentFilter, historyClassFilter]);
+
+  const historyStats = useMemo(() => {
+    const s = {
+      boysPaid: 0,
+      girlsPaid: 0,
+      boysPending: 0,
+      girlsPending: 0,
+      boysSettled: 0,
+      girlsSettled: 0,
+    };
+    if (!students || !ledgerMap) return s;
+
+    students.forEach(st => {
+      const paid = ledgerMap[st.id]?.paid || 0;
+      const pending = Math.max(0, (st.totalFee || 0) - paid);
+      const isSettled = paid >= (st.totalFee || 0) && (st.totalFee || 0) > 0;
+
+      if (st.gender === 'Male') {
+        s.boysPaid += paid;
+        s.boysPending += pending;
+        if (isSettled) s.boysSettled++;
+      } else {
+        s.girlsPaid += paid;
+        s.girlsPending += pending;
+        if (isSettled) s.girlsSettled++;
+      }
+    });
+    return s;
+  }, [students, ledgerMap]);
 
   const handleUpdateLocal = (studentId: string, value: number) => {
     if (!isHeadAdmin) return;
@@ -123,6 +157,10 @@ export default function FeesPage() {
 
       const txId = `tx_${Date.now()}_${studentId}`;
       const docRef = doc(db, 'feeHistory', txId);
+      const currentPaidInLedger = ledgerMap[studentId]?.paid || 0;
+      const totalAfterThis = currentPaidInLedger + additionalAmount;
+      const assigned = student.totalFee || 0;
+      
       const transaction: FeeTransaction = {
         id: txId,
         studentId: studentId,
@@ -130,10 +168,10 @@ export default function FeesPage() {
         rollNumber: student.rollNumber,
         className: student.className,
         gender: student.gender,
-        feeAmount: student.totalFee || 0,
+        feeAmount: assigned,
         amountPaid: additionalAmount,
-        remainingFee: Math.max(0, (student.totalFee || 0) - (ledgerMap[studentId]?.paid || 0) - additionalAmount),
-        status: 'Paid',
+        remainingFee: Math.max(0, assigned - totalAfterThis),
+        status: totalAfterThis >= assigned ? 'Settled' : 'Partial',
         date: format(now, 'dd/MM/yyyy'),
         time: format(now, 'HH:mm'),
         timestamp: timestamp,
@@ -153,7 +191,7 @@ export default function FeesPage() {
 
     try {
       await batch.commit();
-      toast({ title: "Audit Synchronized" });
+      toast({ title: "Ledger Synchronized" });
       setLocalChanges({});
     } catch (e) {
       toast({ variant: "destructive", title: "Sync Failure" });
@@ -162,20 +200,11 @@ export default function FeesPage() {
     }
   };
 
-  const filteredHistory = useMemo(() => {
-    if (!historyRecords) return [];
-    return historyRecords.filter(tx => {
-      const matchesStatus = historyStatusFilter === 'ALL' || tx.status === historyStatusFilter;
-      const matchesStudent = !historyStudentFilter || tx.studentName?.toLowerCase().includes(historyStudentFilter.toLowerCase());
-      return matchesStatus && matchesStudent;
-    });
-  }, [historyRecords, historyStatusFilter, historyStudentFilter]);
-
   if (userLoading || profileLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black gap-6">
         <Loader2 className="animate-spin text-primary" size={64} />
-        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse">Establishing Financial Ledger...</p>
+        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse">Establishing Financial Handshake...</p>
       </div>
     );
   }
@@ -185,70 +214,142 @@ export default function FeesPage() {
       <div className="space-y-12 pb-32">
         <div className="flex flex-col md:flex-row sm:items-center justify-between gap-8">
           <div className="space-y-1">
-            <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter leading-none">Financial Ledger</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary italic">TEMPORAL VALIDITY & SETTLEMENT</p>
+            <h1 className="text-4xl font-black text-white italic uppercase tracking-tighter leading-none">Financial Registry</h1>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary italic">INSTITUTIONAL SETTLEMENT & AUDIT</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
              {isStaff && (
                <Button variant={viewMode === 'ledger' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] px-8", viewMode === 'ledger' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setViewMode('ledger')}>
-                 <ClipboardList size={16} className="mr-2" /> Active Ledger
+                 <ClipboardList size={16} className="mr-2" /> Settlement Ledger
                </Button>
              )}
              <Button variant={viewMode === 'history' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] px-8", viewMode === 'history' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setViewMode('history')}>
-               <History size={16} className="mr-2" /> Payment History
+               <History size={16} className="mr-2" /> Audit History
              </Button>
           </div>
         </div>
 
         {viewMode === 'ledger' && isStaff ? (
-          <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
-            <CardHeader className="p-10 border-b border-white/5 bg-white/2 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-               <CardTitle className="text-xl font-black text-white uppercase italic tracking-tighter flex items-center gap-4">
-                  <ClipboardList className="text-primary" size={24} /> {monthName} Settlement Ledger
-               </CardTitle>
-               {isHeadAdmin && (
-                 <Button onClick={handleBulkSync} disabled={bulkSaving || Object.keys(localChanges).length === 0} className="bg-primary h-14 rounded-2xl font-black uppercase text-[10px] px-10 text-white shadow-2xl shadow-primary/40">
-                   {bulkSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" size={16} />}
-                   Synchronize Ledger
-                 </Button>
-               )}
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader className="bg-white/5">
-                    <TableRow className="border-white/5">
-                      <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Monthly Cap</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount Paid</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {students?.map((s) => (
-                        <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
-                          <TableCell className="px-10 py-8">
-                            <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
-                            <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber}</p>
-                          </TableCell>
-                          <TableCell><p className="font-black text-white italic text-lg">₹{s.totalFee || 0}</p></TableCell>
-                          <TableCell><p className="font-black text-primary italic text-lg">₹{ledgerMap[s.id]?.paid || 0}</p></TableCell>
-                          <TableCell className="text-center">
-                            <Badge className="bg-primary/10 text-primary font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none">Active Cycle</Badge>
-                          </TableCell>
-                        </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="space-y-12 animate-in fade-in duration-500">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <StatCard title="Boys Collection" value={`₹${historyStats.boysPaid}`} label={`${historyStats.boysSettled} Settled Scholars`} icon={<Users />} color="bg-zinc-950" iconColor="text-blue-500" />
+              <StatCard title="Girls Collection" value={`₹${historyStats.girlsPaid}`} label={`${historyStats.girlsSettled} Settled Scholars`} icon={<Users />} color="bg-zinc-950" iconColor="text-pink-500" />
+            </div>
+
+            <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
+              <CardHeader className="p-10 border-b border-white/5 bg-white/2 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                 <CardTitle className="text-xl font-black text-white uppercase italic tracking-tighter flex items-center gap-4">
+                    <ClipboardList className="text-primary" size={24} /> {monthName} Registry
+                 </CardTitle>
+                 {isHeadAdmin && (
+                   <Button onClick={handleBulkSync} disabled={bulkSaving || Object.keys(localChanges).length === 0} className="bg-primary h-14 rounded-2xl font-black uppercase text-[10px] px-10 text-white shadow-2xl shadow-primary/40">
+                     {bulkSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" size={16} />}
+                     Synchronize Cycle
+                   </Button>
+                 )}
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader className="bg-white/5">
+                      <TableRow className="border-white/5">
+                        <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Demographics</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Assigned Fee</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Cycle Paid</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
+                        {isHeadAdmin && <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground text-right">Action</TableHead>}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {studentsLoading ? (
+                        <TableRow><TableCell colSpan={6} className="py-24 text-center"><Loader2 className="animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                      ) : students?.map((s) => {
+                          const paid = ledgerMap[s.id]?.paid || 0;
+                          const assigned = s.totalFee || 0;
+                          const isSettled = paid >= assigned && assigned > 0;
+                          return (
+                            <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                              <TableCell className="px-10 py-8">
+                                <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
+                                <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber}</p>
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant="outline" className={cn("text-[9px] font-black uppercase px-3 py-1 rounded-xl", s.gender === 'Male' ? "border-blue-500/20 text-blue-500 bg-blue-500/5" : "border-pink-500/20 text-pink-500 bg-pink-500/5")}>{s.gender}</Badge>
+                              </TableCell>
+                              <TableCell><p className="font-black text-white italic text-lg">₹{assigned}</p></TableCell>
+                              <TableCell><p className="font-black text-primary italic text-lg">₹{paid}</p></TableCell>
+                              <TableCell>
+                                 <Badge className={cn("font-black uppercase text-[9px] px-3 py-1 rounded-xl border-none", isSettled ? "bg-green-600" : paid > 0 ? "bg-amber-600" : "bg-primary/20 text-primary")}>
+                                    {isSettled ? "Settled" : paid > 0 ? "Partial" : "Unpaid"}
+                                 </Badge>
+                              </TableCell>
+                              {isHeadAdmin && (
+                                <TableCell className="px-10 text-right">
+                                  {!isSettled ? (
+                                    <Input 
+                                      type="number" 
+                                      placeholder="Add Amount..." 
+                                      className="w-32 h-10 ml-auto bg-white/5 border-white/10 text-white font-black text-xs rounded-xl"
+                                      value={localChanges[s.id] || ''}
+                                      onChange={(e) => handleUpdateLocal(s.id, parseFloat(e.target.value))}
+                                    />
+                                  ) : <CheckCircle2 className="text-green-500 ml-auto" size={20} />}
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         ) : (
           <div className="space-y-8 animate-in fade-in duration-500">
+             <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
+                <div className="flex items-center gap-3">
+                   <Filter size={16} className="text-primary" />
+                   <span className="text-[10px] font-black uppercase text-muted-foreground">Institutional Filters:</span>
+                </div>
+                <Select value={historyGenderFilter} onValueChange={setHistoryGenderFilter}>
+                   <SelectTrigger className="w-48 h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                      <SelectValue placeholder="Demographics" />
+                   </SelectTrigger>
+                   <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                      <SelectItem value="ALL">All Genders</SelectItem>
+                      <SelectItem value="Male">Boys Only</SelectItem>
+                      <SelectItem value="Female">Girls Only</SelectItem>
+                   </SelectContent>
+                </Select>
+                <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
+                   <SelectTrigger className="w-48 h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                      <SelectValue placeholder="Status" />
+                   </SelectTrigger>
+                   <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                      <SelectItem value="ALL">All Status</SelectItem>
+                      <SelectItem value="Settled">Settled Only</SelectItem>
+                      <SelectItem value="Partial">Partial Only</SelectItem>
+                      <SelectItem value="Paid">Verified Payments</SelectItem>
+                   </SelectContent>
+                </Select>
+                <div className="relative w-64">
+                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-primary/40" size={14} />
+                   <Input 
+                      placeholder="Search Scholar..." 
+                      className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase"
+                      value={historyStudentFilter}
+                      onChange={(e) => setHistoryStudentFilter(e.target.value)}
+                   />
+                </div>
+                <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryStudentFilter(''); setHistoryClassFilter('ALL'); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
+             </Card>
+
              <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
               <CardHeader className="p-10 border-b border-white/5 bg-white/2">
                 <CardTitle className="text-xl font-black text-white uppercase italic tracking-tighter flex items-center gap-4">
-                  <History className="text-primary" size={24} /> {isStudent ? 'My Audit History' : isParent ? 'Scholar Audit History' : 'Institutional Audit Trail'}
+                  <PieChart className="text-primary" size={24} /> Demographic Audit Trail
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
@@ -261,8 +362,9 @@ export default function FeesPage() {
                         <TableRow className="border-white/5">
                           <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
-                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount (₹)</TableHead>
-                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Status</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Demographics</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Audit Status</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -270,12 +372,18 @@ export default function FeesPage() {
                           <TableRow key={tx.id} className="border-white/5 hover:bg-white/2 transition-colors">
                             <TableCell className="px-10 py-8">
                               <p className="font-black text-white uppercase italic text-sm">{tx.date}</p>
-                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">{tx.monthName}</p>
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">{tx.monthName} • {tx.time}</p>
                             </TableCell>
-                            <TableCell><p className="font-black text-white uppercase italic text-sm">{tx.studentName}</p></TableCell>
+                            <TableCell>
+                               <p className="font-black text-white uppercase italic text-sm">{tx.studentName}</p>
+                               <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll: {tx.rollNumber} • {tx.className}</p>
+                            </TableCell>
+                            <TableCell>
+                               <Badge variant="outline" className={cn("text-[8px] font-black uppercase px-2 py-0.5 rounded-lg", tx.gender === 'Male' ? "text-blue-500 border-blue-500/20" : "text-pink-500 border-pink-500/20")}>{tx.gender}</Badge>
+                            </TableCell>
                             <TableCell><p className="font-black text-white text-lg">₹{tx.amountPaid}</p></TableCell>
                             <TableCell className="text-center">
-                               <Badge className="bg-green-600 text-white font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none">Verified</Badge>
+                               <Badge className={cn("font-black uppercase text-[8px] px-3 py-1 rounded-xl border-none", tx.status === 'Settled' ? "bg-green-600" : "bg-primary")}>{tx.status}</Badge>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -285,7 +393,7 @@ export default function FeesPage() {
                 ) : (
                   <div className="py-32 flex flex-col items-center justify-center text-center px-6 gap-6">
                     <ShieldAlert className="text-white/5" size={80} />
-                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Registry Empty or Handshake Pending</p>
+                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Audit Registry Empty or Permission Denied</p>
                   </div>
                 )}
               </CardContent>
@@ -294,5 +402,22 @@ export default function FeesPage() {
         )}
       </div>
     </DashboardLayout>
+  );
+}
+
+function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
+  return (
+    <Card className={cn("rounded-[2.5rem] overflow-hidden transition-all duration-300 backdrop-blur-3xl border border-white/5 hover:scale-[1.02] shadow-2xl relative group", color)}>
+      <CardContent className="p-8">
+        <div className="flex justify-between items-start mb-8">
+          <div className={cn("p-4 rounded-2xl bg-white/5 group-hover:scale-110 transition-transform", iconColor || "text-white")}>{icon}</div>
+          <p className="text-[8px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
+        </div>
+        <div className="space-y-1">
+          <p className="text-[10px] font-black uppercase tracking-widest opacity-70 italic">{title}</p>
+          <p className="text-3xl font-black italic tracking-tighter leading-none">{value}</p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
