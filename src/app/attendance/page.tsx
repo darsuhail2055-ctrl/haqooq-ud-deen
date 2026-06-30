@@ -55,11 +55,15 @@ export default function AttendancePage() {
     }
   }, [profile, isStaff]);
 
+  // Students Query with Strict Handshake Guard
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
-    if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
+    if (isParent) {
+      if (!profile.studentIds || profile.studentIds.length === 0) return null;
+      return query(studentsRef, where('id', 'in', profile.studentIds));
+    }
     if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
     return null;
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
@@ -68,25 +72,23 @@ export default function AttendancePage() {
 
   const dateStr = format(date, "yyyy-MM-dd");
   
+  // Attendance Records Query with Strict Handshake Guard
   const recordsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const attRef = collection(db, 'attendance');
-    
-    // Debug institutional handshake
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`🛡️ [Handshake] ID: ${profile.id}, Role: ${role}, Linked: ${profile.studentIds?.length || 0}`);
-    }
 
     if (mode === 'marking' && isStaff) {
       return query(attRef, where('date', '==', dateStr));
     } else {
-      // Logic Hardening: Strictly block non-staff queries if no linked scholars detected
-      if (isParent && (!profile.studentIds || profile.studentIds.length === 0)) return null;
-      if (isStudent && !user?.uid) return null;
-
       let q = query(attRef, orderBy('date', 'desc'));
-      if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
-      if (isStudent && user?.uid) q = query(q, where('studentId', '==', user?.uid));
+      
+      if (isParent) {
+        if (!profile.studentIds || profile.studentIds.length === 0) return null;
+        q = query(q, where('studentId', 'in', profile.studentIds));
+      } else if (isStudent) {
+        if (!user?.uid) return null;
+        q = query(q, where('studentId', '==', user?.uid));
+      }
       
       if (historyDateFilter) q = query(q, where('date', '==', historyDateFilter));
       
@@ -96,13 +98,6 @@ export default function AttendancePage() {
   }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, historyDateFilter, profile?.studentIds]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
-
-  // Debug Query Payload
-  useEffect(() => {
-    if (!loadingRecords && records) {
-      console.log(`🛡️ [Presence Ledger] Items Synced: ${records.length}`);
-    }
-  }, [loadingRecords, records]);
 
   useEffect(() => {
     if (mode === 'marking' && isStaff && records) {
@@ -239,13 +234,11 @@ export default function AttendancePage() {
                 <Input placeholder="Filter by name or roll..." className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-xs" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
               </div>
             </div>
-
             <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
               <CardHeader className="p-10 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic text-xl">
                   <PieChart size={24} className="text-primary" /> Daily Presence Entry
                 </CardTitle>
-                <CardDescription className="text-[10px] font-black uppercase mt-2 opacity-40">Registry synchronization for {dateStr}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingStudents ? (
@@ -269,12 +262,7 @@ export default function AttendancePage() {
                             </TableCell>
                             <TableCell>
                               {attendance[s.id] ? (
-                                <Badge className={cn(
-                                  "font-black text-white uppercase text-[9px] px-4 py-1.5 rounded-xl border-none",
-                                  attendance[s.id] === 'Present' && "bg-green-600 shadow-green-600/20",
-                                  attendance[s.id] === 'Absent' && "bg-primary shadow-primary/20",
-                                  attendance[s.id] === 'Late' && "bg-amber-600 shadow-amber-600/20"
-                                )}>{attendance[s.id]}</Badge>
+                                <Badge className={cn("font-black text-white uppercase text-[9px] px-4 py-1.5 rounded-xl border-none", attendance[s.id] === 'Present' && "bg-green-600", attendance[s.id] === 'Absent' && "bg-primary", attendance[s.id] === 'Late' && "bg-amber-600")}>{attendance[s.id]}</Badge>
                               ) : <span className="text-muted-foreground/20 text-[9px] uppercase font-black italic">Awaiting Registry</span>}
                             </TableCell>
                             <TableCell className="px-10 text-right">
@@ -321,32 +309,12 @@ export default function AttendancePage() {
                       </SelectContent>
                    </Select>
                 </div>
-                {isAdmin && (
-                  <div className="w-48">
-                    <Select value={historyGenderFilter} onValueChange={setHistoryGenderFilter}>
-                        <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
-                          <SelectValue placeholder="Gender" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
-                          <SelectItem value="ALL">All Genders</SelectItem>
-                          <SelectItem value="Male">Boys</SelectItem>
-                          <SelectItem value="Female">Girls</SelectItem>
-                        </SelectContent>
-                    </Select>
-                  </div>
-                )}
                 <div className="relative">
                    <CalendarIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
-                   <Input 
-                      type="date" 
-                      value={historyDateFilter} 
-                      onChange={(e) => setHistoryDateFilter(e.target.value)}
-                      className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] w-48"
-                   />
+                   <Input type="date" value={historyDateFilter} onChange={(e) => setHistoryDateFilter(e.target.value)} className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] w-48" />
                 </div>
                 <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
              </Card>
-
              <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
                <CardHeader className="p-10 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic text-xl">
@@ -376,33 +344,14 @@ export default function AttendancePage() {
                             </TableCell>
                             <TableCell>
                               <p className="font-black text-white uppercase italic text-sm">{r.studentName}</p>
-                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className}</p>
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber}</p>
                             </TableCell>
                             <TableCell>
-                              <Badge className={cn(
-                                "font-black text-white uppercase text-[9px] px-4 py-1.5 rounded-xl border-none shadow-md",
-                                r.status === 'Present' && "bg-green-600",
-                                r.status === 'Absent' && "bg-primary",
-                                r.status === 'Late' && "bg-amber-600"
-                              )}>{r.status}</Badge>
+                              <Badge className={cn("font-black text-white uppercase text-[9px] px-4 py-1.5 rounded-xl border-none shadow-md", r.status === 'Present' && "bg-green-600", r.status === 'Absent' && "bg-primary", r.status === 'Late' && "bg-amber-600")}>{r.status}</Badge>
                             </TableCell>
                             {isAdmin && (
                               <TableCell className="px-10 text-right">
-                                <AlertDialog>
-                                  <AlertDialogTrigger asChild>
-                                    <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2rem] text-white">
-                                    <AlertDialogHeader>
-                                      <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Registry Entry?</AlertDialogTitle>
-                                      <AlertDialogDescription className="text-[11px] font-bold uppercase text-muted-foreground mt-4">Permanently remove this presence record from the institutional registry? Irreversible.</AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter className="mt-8 gap-4">
-                                      <AlertDialogCancel className="bg-white/5 border-none rounded-xl font-black h-12">Cancel</AlertDialogCancel>
-                                      <AlertDialogAction onClick={() => handleDeleteRecord(r.id)} className="bg-primary rounded-xl font-black h-12 px-8">Confirm Purge</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                  </AlertDialogContent>
-                                </AlertDialog>
+                                <Button size="icon" variant="ghost" onClick={() => handleDeleteRecord(r.id)} className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
                               </TableCell>
                             )}
                           </TableRow>
@@ -413,12 +362,7 @@ export default function AttendancePage() {
                 ) : (
                   <div className="py-32 flex flex-col items-center justify-center text-center px-6 gap-6">
                     <ShieldAlert className="text-white/5" size={80} />
-                    <div className="space-y-2">
-                       <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Registry Empty or Filtering Restricted</p>
-                       {(isParent && (!profile?.studentIds || profile.studentIds.length === 0)) && (
-                         <p className="text-[9px] font-bold uppercase text-primary animate-pulse">Identity not associated with any scholars.</p>
-                       )}
-                    </div>
+                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Registry Empty or Handshake Pending</p>
                   </div>
                 )}
               </CardContent>

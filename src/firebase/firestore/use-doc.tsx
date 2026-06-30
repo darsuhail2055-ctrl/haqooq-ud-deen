@@ -10,8 +10,8 @@ import { errorEmitter } from '../error-emitter';
 import { FirestorePermissionError } from '../errors';
 
 /**
- * Custom hook to subscribe to a single Firestore document.
- * Hardened with mount guards to prevent assertion failures during cleanup.
+ * Hardened hook to subscribe to a single Firestore document.
+ * Prevents "Unexpected state (ca9)" by guarding listener lifecycle and reference stability.
  */
 export function useDoc<T = DocumentData>(docRef: DocumentReference<T> | null) {
   const [data, setData] = useState<T | null>(null);
@@ -23,9 +23,16 @@ export function useDoc<T = DocumentData>(docRef: DocumentReference<T> | null) {
     isMounted.current = true;
 
     if (!docRef) {
+      if (process.env.NODE_ENV === 'development') {
+        console.debug('🛡️ [useDoc] Idle: No DocumentReference provided.');
+      }
       setLoading(false);
       setData(null);
       return;
+    }
+
+    if (process.env.NODE_ENV === 'development') {
+      console.debug(`🛡️ [useDoc] Subscribing: ${docRef.path}`);
     }
 
     setLoading(true);
@@ -43,19 +50,25 @@ export function useDoc<T = DocumentData>(docRef: DocumentReference<T> | null) {
 
         if (err.code === 'permission-denied') {
           errorEmitter.emit('permission-error', new FirestorePermissionError({
-            path: 'identity_registry_entry',
+            path: docRef.path,
             operation: 'get',
           }));
         }
 
+        console.error(`🛡️ [useDoc] Error at ${docRef.path}:`, err);
         setError(err);
         setLoading(false);
       }
     );
 
     return () => {
+      if (process.env.NODE_ENV === 'development') {
+        console.debug(`🛡️ [useDoc] Cleanup: Unsubscribing from ${docRef.path}`);
+      }
       isMounted.current = false;
-      unsubscribe();
+      if (typeof unsubscribe === 'function') {
+        unsubscribe();
+      }
     };
   }, [docRef]);
 

@@ -10,8 +10,8 @@ import { errorEmitter } from '../error-emitter';
 import { FirestorePermissionError } from '../errors';
 
 /**
- * Custom hook to subscribe to a Firestore collection or query.
- * Hardened with mount guards and explicit cleanup to prevent SDK state collisions.
+ * Hardened hook to subscribe to a Firestore collection or query.
+ * Prevents "Unexpected state (ca9)" by guarding listener lifecycle and query stability.
  */
 export function useCollection<T = DocumentData>(query: Query<T> | null) {
   const [data, setData] = useState<T[] | null>(null);
@@ -23,9 +23,16 @@ export function useCollection<T = DocumentData>(query: Query<T> | null) {
     isMounted.current = true;
     
     if (!query) {
+      if (process.env.NODE_ENV === 'development') {
+        console.debug('🛡️ [useCollection] Idle: No Query provided.');
+      }
       setData(null);
       setLoading(false);
       return;
+    }
+
+    if (process.env.NODE_ENV === 'development') {
+      console.debug('🛡️ [useCollection] Subscribing to Query snapshot.');
     }
 
     setLoading(true);
@@ -49,19 +56,25 @@ export function useCollection<T = DocumentData>(query: Query<T> | null) {
 
         if (err.code === 'permission-denied') {
           errorEmitter.emit('permission-error', new FirestorePermissionError({
-            path: 'institutional_registry',
+            path: 'institutional_registry_query',
             operation: 'list',
           }));
         }
         
+        console.error('🛡️ [useCollection] Error:', err);
         setError(err);
         setLoading(false);
       }
     );
 
     return () => {
+      if (process.env.NODE_ENV === 'development') {
+        console.debug('🛡️ [useCollection] Cleanup: Unsubscribing from Query.');
+      }
       isMounted.current = false;
-      unsubscribe();
+      if (typeof unsubscribe === 'function') {
+        unsubscribe();
+      }
     };
   }, [query]);
 
