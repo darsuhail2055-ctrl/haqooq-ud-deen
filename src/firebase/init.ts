@@ -1,7 +1,7 @@
 
 'use client';
 
-import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
+import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getFirestore, Firestore, initializeFirestore } from 'firebase/firestore';
 import { getAuth, Auth } from 'firebase/auth';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
@@ -10,6 +10,7 @@ import { firebaseConfig } from './config';
 /**
  * Initializes Firebase with production services and explicit validation.
  * Optimized for hot-reloading stability and idempotent behavior.
+ * Enforces Long Polling to ensure connectivity in proxied environments.
  */
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
@@ -36,14 +37,17 @@ export function initializeFirebase(): {
       : apps[0];
       
     let firestore: Firestore;
+    
+    // For Firestore, we MUST ensure settings (like long polling) are applied correctly.
+    // Proxied environments often require experimentalForceLongPolling for stability.
     try {
-      // Use existing instance if already initialized to prevent double-initialization errors
-      firestore = getFirestore(firebaseApp);
-    } catch (e) {
-      // If not yet initialized, use settings for optimized browser connectivity
+      // Attempt to initialize with specific connectivity settings
       firestore = initializeFirestore(firebaseApp, {
         experimentalForceLongPolling: true,
       });
+    } catch (e) {
+      // If already initialized (common during HMR), retrieve the existing instance
+      firestore = getFirestore(firebaseApp);
     }
 
     const auth = getAuth(firebaseApp);
