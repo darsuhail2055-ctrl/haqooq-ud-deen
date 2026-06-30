@@ -71,7 +71,7 @@ export default function AttendancePage() {
 
   const dateStr = format(date, "yyyy-MM-dd");
   
-  // Attendance Records Query with Strict Handshake Guard
+  // Attendance Records Query with Strict Handshake Guard & Index Optimization
   const recordsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const attRef = collection(db, 'attendance');
@@ -79,19 +79,17 @@ export default function AttendancePage() {
     if (mode === 'marking' && isStaff) {
       return query(attRef, where('date', '==', dateStr));
     } else {
-      let q = query(attRef, orderBy('date', 'desc'));
-      
-      if (isParent) {
-        if (!profile.studentIds || profile.studentIds.length === 0) return null;
-        q = query(q, where('studentId', 'in', profile.studentIds));
-      } else if (isStudent) {
-        if (!user?.uid) return null;
-        q = query(q, where('studentId', '==', user?.uid));
-      } else if (!isStaff) {
-        return null;
+      // Logic Isolation: Staff get a broad temporal view, Parents get an ID-isolated view
+      if (isParent || isStudent) {
+        const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
+        if (ids.length === 0) return null;
+        // Requires Index: studentId (ASC) + date (DESC)
+        return query(attRef, where('studentId', 'in', ids), orderBy('date', 'desc'), limit(100));
+      } else if (isStaff) {
+        // Staff global audit trail
+        return query(attRef, orderBy('date', 'desc'), limit(200));
       }
-      
-      return query(q, limit(200));
+      return null;
     }
   }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
   
@@ -377,7 +375,11 @@ export default function AttendancePage() {
                 ) : (
                   <div className="py-32 flex flex-col items-center justify-center text-center px-6 gap-6">
                     <ShieldAlert className="text-white/5" size={80} />
-                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Registry Empty or Handshake Pending</p>
+                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">
+                      {isParent && (!profile?.studentIds || profile.studentIds.length === 0) 
+                        ? 'No Linked Scholars in Registry' 
+                        : 'Registry Empty or Handshake Pending'}
+                    </p>
                   </div>
                 )}
               </CardContent>

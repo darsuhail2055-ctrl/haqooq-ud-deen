@@ -76,20 +76,18 @@ export default function FeesPage() {
     if (!db || !profile) return null;
     const histRef = collection(db, 'feeHistory');
     
-    // Base query with temporal ordering - requires composite index for filtering
-    let q = query(histRef, orderBy('timestamp', 'desc'));
-    
-    if (isParent) {
-      if (!profile.studentIds || profile.studentIds.length === 0) return null;
-      q = query(q, where('studentId', 'in', profile.studentIds));
-    } else if (isStudent) {
-      if (!user?.uid) return null;
-      q = query(q, where('studentId', '==', user.uid));
-    } else if (!isStaff) {
-      return null;
+    // Logic Isolation: Ensure index requirement is only met when role is verified
+    if (isParent || isStudent) {
+      const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
+      if (ids.length === 0) return null;
+      // Requires Index: studentId (ASC) + timestamp (DESC)
+      return query(histRef, where('studentId', 'in', ids), orderBy('timestamp', 'desc'), limit(100));
+    } else if (isStaff) {
+      // Global audit trail for staff
+      return query(histRef, orderBy('timestamp', 'desc'), limit(200));
     }
     
-    return query(q, limit(200));
+    return null;
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(historyQuery);
@@ -414,7 +412,11 @@ export default function FeesPage() {
                 ) : (
                   <div className="py-32 flex flex-col items-center justify-center text-center px-6 gap-6">
                     <ShieldAlert className="text-white/5" size={80} />
-                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Audit Registry Empty or Permission Denied</p>
+                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">
+                       {isParent && (!profile?.studentIds || profile.studentIds.length === 0) 
+                         ? 'No Linked Scholars in Financial Registry' 
+                         : 'Audit Registry Empty or Permission Denied'}
+                    </p>
                   </div>
                 )}
               </CardContent>
