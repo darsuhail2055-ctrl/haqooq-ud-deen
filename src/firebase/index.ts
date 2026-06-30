@@ -15,7 +15,8 @@ export {
   useFirebaseApp, 
   useFirestore, 
   useAuth,
-  useStorage
+  useStorage,
+  useMessaging
 } from './provider';
 export { FirebaseClientProvider } from './client-provider';
 export { useCollection } from './firestore/use-collection';

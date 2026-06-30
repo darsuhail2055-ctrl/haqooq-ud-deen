@@ -1,9 +1,8 @@
-
 'use client';
 
 import { useEffect, useState } from 'react';
 import { useMessaging, useFirestore, useUser } from '@/firebase';
-import { getToken, onMessage } from 'firebase/messaging';
+import { getToken, onMessage, isSupported } from 'firebase/messaging';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useToast } from './use-toast';
 
@@ -15,10 +14,17 @@ export function useFCM() {
   const [fcmToken, setFcmToken] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!messaging || !db || !user) return;
+    // Messaging is only supported on the client side in specific browsers
+    if (typeof window === 'undefined' || !messaging || !db || !user) return;
 
     const requestPermission = async () => {
       try {
+        const supported = await isSupported();
+        if (!supported) {
+          console.warn('Push notifications are not supported in this browser environment.');
+          return;
+        }
+
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
           // Use a public VAPID key placeholder - user should replace with their own from Firebase Console
@@ -41,7 +47,7 @@ export function useFCM() {
 
     const unsubscribe = onMessage(messaging, (payload) => {
       toast({
-        title: payload.notification?.title || 'Notification',
+        title: payload.notification?.title || 'Institutional Alert',
         description: payload.notification?.body || '',
       });
     });

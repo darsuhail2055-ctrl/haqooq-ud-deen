@@ -1,4 +1,3 @@
-
 'use client';
 
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
@@ -48,13 +47,19 @@ export function initializeFirebase(): {
     const auth = getAuth(firebaseApp);
     const storage = getStorage(firebaseApp);
     
+    // We cannot await isSupported() here because initializeFirebase is synchronous.
+    // Instead, we will try to get messaging if window is defined. 
+    // The useFCM hook will handle the final validation.
     let messaging: Messaging | null = null;
-    // Messaging is only supported in certain browser environments
-    isSupported().then(supported => {
-      if (supported) {
+    try {
+      // Basic browser check
+      if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
         messaging = getMessaging(firebaseApp);
       }
-    }).catch(() => {});
+    } catch (e) {
+      // Messaging might not be supported or blocked by browser settings
+      console.warn("Firebase Messaging initialization skipped or unsupported.");
+    }
 
     return { firebaseApp, firestore, auth, storage, messaging };
   } catch (error) {
