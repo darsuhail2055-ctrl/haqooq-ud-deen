@@ -1,9 +1,10 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -209,9 +210,9 @@ export default function StudentsPage() {
                 </div>
                 <div className="pt-6 border-t border-white/5 flex items-center justify-between">
                   <div>
-                     <p className="text-[8px] font-black uppercase text-muted-foreground mb-1">Fee Settlement</p>
+                     <p className="text-[8px] font-black uppercase text-muted-foreground mb-1">Financial Status</p>
                      <Badge variant="outline" className={cn("text-[9px] font-black uppercase border-none px-0", (student.paidFee || 0) >= (student.totalFee || 0) ? "text-green-500" : "text-amber-500")}>
-                        {(student.paidFee || 0) >= (student.totalFee || 0) ? "Settled" : "Pending Balance"}
+                        {(student.paidFee || 0) >= (student.totalFee || 0) ? "Paid" : "Pending Balance"}
                      </Badge>
                   </div>
                   <BookOpen size={16} className="text-primary/20" />

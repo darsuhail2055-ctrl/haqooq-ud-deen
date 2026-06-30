@@ -76,7 +76,7 @@ export interface FeeTransaction {
   feeAmount: number; // The total fee assigned for the month
   amountPaid: number; // The amount paid in THIS transaction
   remainingFee: number; // Remaining balance after THIS transaction
-  status: 'Paid' | 'Unpaid' | 'Partial' | 'Settled';
+  status: 'Paid' | 'Unpaid' | 'Partial';
   date: string;
   time: string;
   timestamp: string;

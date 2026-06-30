@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -10,7 +11,7 @@ import {
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Wallet, 
   Clock, TrendingUp, Megaphone, Plus, User as UserIcon,
-  CheckCircle2, XCircle, AlertCircle, IndianRupee, PieChart
+  CheckCircle2, IndianRupee
 } from 'lucide-react';
 import { collection, query, doc, where, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, Notice, FeeTransaction } from '@/lib/types';
@@ -105,7 +106,7 @@ export default function Dashboard() {
       girlsPresent: 0,
       monthlyPaid: 0,
       monthlyPending: 0,
-      monthlySettled: 0,
+      monthlyCleared: 0,
       boysPaid: 0,
       girlsPaid: 0,
       boysPending: 0,
@@ -118,7 +119,7 @@ export default function Dashboard() {
     monthlyFees?.forEach(f => {
       if (!feeMap[f.studentId]) feeMap[f.studentId] = { paid: 0, status: '' };
       feeMap[f.studentId].paid += f.amountPaid;
-      if (f.status === 'Settled') feeMap[f.studentId].status = 'Settled';
+      if (f.status === 'Paid') feeMap[f.studentId].status = 'Paid';
     });
 
     const presenceMap: Record<string, string> = {};
@@ -141,11 +142,11 @@ export default function Dashboard() {
       const assigned = st.totalFee || 0;
       const paid = feeMap[st.id]?.paid || 0;
       const pending = Math.max(0, assigned - paid);
-      const isSettled = feeMap[st.id]?.status === 'Settled' || (paid >= assigned && assigned > 0);
+      const isCleared = feeMap[st.id]?.status === 'Paid' || (paid >= assigned && assigned > 0);
 
       s.monthlyPaid += paid;
       s.monthlyPending += pending;
-      if (isSettled) s.monthlySettled++;
+      if (isCleared) s.monthlyCleared++;
 
       if (isMale) {
         s.boysPaid += paid;
@@ -238,12 +239,12 @@ export default function Dashboard() {
             </section>
 
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Monthly Financial Settlement</h2>
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Monthly Financial Handshake</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <StatCard title="Boys Collection" value={`₹${stats.boysPaid}`} label="Male Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-blue-500" />
                 <StatCard title="Girls Collection" value={`₹${stats.girlsPaid}`} label="Female Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-pink-500" />
                 <StatCard title="Total Pending" value={`₹${stats.monthlyPending}`} label="Global Institutional Debt" icon={<TrendingUp />} color="bg-primary text-white" iconColor="text-white" />
-                <StatCard title="Settled Scholars" value={stats.monthlySettled.toString()} label="Cleared Profiles" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Paid Scholars" value={stats.monthlyCleared.toString()} label="Full Settlement Count" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
               </div>
             </section>
           </div>
@@ -261,7 +262,7 @@ export default function Dashboard() {
                     const attToday = presenceList?.find(a => a.studentId === scholar.id);
                     const feeRecords = monthlyFees?.filter(f => f.studentId === scholar.id && f.monthId === activeMonthId) || [];
                     const paidThisMonth = feeRecords.reduce((acc, r) => acc + r.amountPaid, 0);
-                    const isSettled = feeRecords.some(f => f.status === 'Settled') || (paidThisMonth >= (scholar.totalFee || 0) && (scholar.totalFee || 0) > 0);
+                    const isPaid = feeRecords.some(f => f.status === 'Paid') || (paidThisMonth >= (scholar.totalFee || 0) && (scholar.totalFee || 0) > 0);
                     return (
                       <Card key={scholar.id} className="bg-zinc-950 border-white/5 rounded-[3rem] p-10 hover:border-primary/30 transition-all border shadow-2xl relative overflow-hidden group">
                         <div className="flex flex-col sm:flex-row items-center gap-8 mb-10">
@@ -278,7 +279,7 @@ export default function Dashboard() {
                           </div>
                           <div className="bg-white/5 rounded-3xl p-6 border border-white/5">
                             <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">{format(new Date(), 'MMM yyyy')} Status</p>
-                            <Badge className={cn("font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg", isSettled ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20")}>{isSettled ? "Settled" : `Pending: ₹${Math.max(0, (scholar.totalFee || 0) - paidThisMonth)}`}</Badge>
+                            <Badge className={cn("font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg", isPaid ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20")}>{isPaid ? "Paid" : `Pending: ₹${Math.max(0, (scholar.totalFee || 0) - paidThisMonth)}`}</Badge>
                           </div>
                         </div>
                       </Card>
