@@ -32,7 +32,7 @@ export default function FeesPage() {
   const [bulkSaving, setBulkSaving] = useState(false);
   const [localChanges, setLocalChanges] = useState<Record<string, number>>({});
 
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
   const monthId = format(selectedDate, 'yyyy-MM');
   const monthName = format(selectedDate, 'MMMM yyyy');
 
@@ -74,12 +74,11 @@ export default function FeesPage() {
     const histRef = collection(db, 'feeHistory');
     
     let q = query(histRef, orderBy('timestamp', 'desc'));
-    
     if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
     if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
     
     if (!isStaff && !isParent && !isStudent) return null;
-    return query(q, limit(500));
+    return query(q, limit(100));
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(monthlyHistoryQuery);
@@ -99,6 +98,8 @@ export default function FeesPage() {
     const endDate = endOfMonth(selectedDate).toISOString();
 
     Object.entries(localChanges).forEach(([studentId, additionalAmount]) => {
+      if (additionalAmount <= 0) return;
+
       const student = students.find(s => s.id === studentId);
       if (!student) return;
 
@@ -140,21 +141,19 @@ export default function FeesPage() {
 
       batch.set(docRef, transaction);
 
-      if (additionalAmount > 0) {
-        const studentRef = doc(db, 'students', studentId);
-        const userRef = doc(db, 'users', studentId);
-        const newGlobalPaid = (student.paidFee || 0) + additionalAmount;
-        batch.update(studentRef, { paidFee: newGlobalPaid });
-        batch.update(userRef, { paidFee: newGlobalPaid });
+      const studentRef = doc(db, 'students', studentId);
+      const userRef = doc(db, 'users', studentId);
+      const newGlobalPaid = (student.paidFee || 0) + additionalAmount;
+      batch.update(studentRef, { paidFee: newGlobalPaid });
+      batch.update(userRef, { paidFee: newGlobalPaid });
 
-        if (student.parentId) {
-          const notifId = `notif_fee_${Date.now()}_${studentId}`;
-          batch.set(doc(db, 'notifications', notifId), {
-            id: notifId, recipientId: student.parentId, title: `Financial Update: ${monthName}`,
-            body: `Institutional payment of ₹${additionalAmount} received for ${student.name}. Status: ${status}.`,
-            type: 'FEE', studentId: studentId, timestamp: timestamp, isRead: false
-          });
-        }
+      if (student.parentId) {
+        const notifId = `notif_fee_${Date.now()}_${studentId}`;
+        batch.set(doc(db, 'notifications', notifId), {
+          id: notifId, recipientId: student.parentId, title: `Financial Update: ${monthName}`,
+          body: `Institutional payment of ₹${additionalAmount} received for ${student.name}. Status: ${status}.`,
+          type: 'FEE', studentId: studentId, timestamp: timestamp, isRead: false
+        });
       }
     });
 
@@ -332,7 +331,6 @@ export default function FeesPage() {
           </Card>
         ) : (
           <div className="space-y-8 animate-in fade-in duration-500">
-             {/* History Filters */}
              <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
                 <div className="flex items-center gap-3">
                    <Filter size={16} className="text-primary" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Query,
   onSnapshot,
@@ -11,42 +11,47 @@ import { FirestorePermissionError } from '../errors';
 
 /**
  * Custom hook to subscribe to a Firestore collection or query.
- * Automatically emits diagnostic errors if permissions are denied.
- * Hardened to prevent SDK state collisions.
+ * Hardened with mount guards and explicit cleanup to prevent SDK state collisions.
  */
 export function useCollection<T = DocumentData>(query: Query<T> | null) {
   const [data, setData] = useState<T[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const isMounted = useRef(true);
 
   useEffect(() => {
+    isMounted.current = true;
+    
     if (!query) {
-      setLoading(false);
       setData(null);
+      setLoading(false);
       return;
     }
 
     setLoading(true);
-    // Standardizing listener to avoid accessing internal path properties
-    // that might trigger assertion errors in the SDK state machine.
+    
     const unsubscribe = onSnapshot(
       query,
       (snapshot) => {
+        if (!isMounted.current) return;
+        
         const items = snapshot.docs.map((doc) => ({
           ...doc.data(),
           id: doc.id,
         })) as T[];
+        
         setData(items);
         setLoading(false);
         setError(null);
       },
       async (err: any) => {
+        if (!isMounted.current) return;
+
         if (err.code === 'permission-denied') {
-          const permissionError = new FirestorePermissionError({
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
             path: 'institutional_registry',
             operation: 'list',
-          });
-          errorEmitter.emit('permission-error', permissionError);
+          }));
         }
         
         setError(err);
@@ -54,7 +59,10 @@ export function useCollection<T = DocumentData>(query: Query<T> | null) {
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+      isMounted.current = false;
+      unsubscribe();
+    };
   }, [query]);
 
   return { data, loading, error };

@@ -7,10 +7,15 @@ import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getMessaging, Messaging } from 'firebase/messaging';
 import { firebaseConfig } from './config';
 
+// Module-level singletons to prevent assertion failures during hot-reloads
+let cachedApp: FirebaseApp | null = null;
+let cachedFirestore: Firestore | null = null;
+let cachedAuth: Auth | null = null;
+let cachedStorage: FirebaseStorage | null = null;
+
 /**
- * Initializes Firebase with production services and explicit validation.
- * Optimized for hot-reloading stability and absolute session persistence.
- * Uses an idempotent singleton pattern to prevent "Unexpected state" assertion errors.
+ * Initializes Firebase with production services using an idempotent pattern.
+ * Specifically hardened against the "Unexpected state (ID: ca9)" assertion failure.
  */
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
@@ -24,48 +29,54 @@ export function initializeFirebase(): {
   }
 
   const isConfigValid = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
-
   if (!isConfigValid) {
     console.error("🛡️ INSTITUTIONAL_CONFIG_ERROR: Missing mandatory Firebase credentials.");
     return { firebaseApp: null, firestore: null, auth: null, storage: null, messaging: null };
   }
 
   try {
-    const apps = getApps();
-    const firebaseApp = apps.length === 0 
-      ? initializeApp(firebaseConfig) 
-      : apps[0];
-      
-    // Idempotent Firestore retrieval to prevent assertion collisions in Firebase 11.x
-    let firestore: Firestore;
-    try {
-      // We first try to get the existing instance to avoid re-initialization errors
-      firestore = getFirestore(firebaseApp);
-    } catch (e) {
-      // If getFirestore fails, we initialize it once with our required connectivity settings
-      firestore = initializeFirestore(firebaseApp, {
-        experimentalForceLongPolling: true,
+    if (!cachedApp) {
+      const apps = getApps();
+      cachedApp = apps.length === 0 ? initializeApp(firebaseConfig) : apps[0];
+    }
+
+    if (!cachedFirestore) {
+      try {
+        // Idempotent retrieval
+        cachedFirestore = getFirestore(cachedApp);
+      } catch (e) {
+        // Initialization with forced connectivity settings for stability
+        cachedFirestore = initializeFirestore(cachedApp, {
+          experimentalForceLongPolling: true,
+        });
+      }
+    }
+
+    if (!cachedAuth) {
+      cachedAuth = getAuth(cachedApp);
+      setPersistence(cachedAuth, browserLocalPersistence).catch(err => {
+        console.warn('🛡️ PERSISTENCE_SYNC_FAILURE:', err.message);
       });
     }
 
-    const auth = getAuth(firebaseApp);
-    // Explicitly enforce local persistence for institutional session stability
-    setPersistence(auth, browserLocalPersistence).catch(err => {
-      console.warn('🛡️ PERSISTENCE_SYNC_FAILURE:', err.message);
-    });
-
-    const storage = getStorage(firebaseApp);
+    if (!cachedStorage) {
+      cachedStorage = getStorage(cachedApp);
+    }
     
     let messaging: Messaging | null = null;
     try {
-      if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-        messaging = getMessaging(firebaseApp);
+      if ('serviceWorker' in navigator) {
+        messaging = getMessaging(cachedApp);
       }
-    } catch (e) {
-      // Optional service skipped
-    }
+    } catch (e) {}
 
-    return { firebaseApp, firestore, auth, storage, messaging };
+    return { 
+      firebaseApp: cachedApp, 
+      firestore: cachedFirestore, 
+      auth: cachedAuth, 
+      storage: cachedStorage, 
+      messaging 
+    };
   } catch (error) {
     console.error("🛡️ CRITICAL_FIREBASE_HANDSHAKE_FAILURE:", error);
     return { firebaseApp: null, firestore: null, auth: null, storage: null, messaging: null };

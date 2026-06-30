@@ -25,7 +25,7 @@ export default function AttendancePage() {
   const db = useFirestore();
   const { toast } = useToast();
   
-  const [date] = useState<Date>(new Date());
+  const [date] = useState(() => new Date());
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('all');
@@ -82,16 +82,16 @@ export default function AttendancePage() {
       if (historyDateFilter) q = query(q, where('date', '==', historyDateFilter));
       
       if (!isStaff && !isParent && !isStudent) return null;
-      return query(q, limit(500));
+      return query(q, limit(100));
     }
   }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, historyDateFilter]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
 
   useEffect(() => {
-    if (mode === 'marking' && isStaff) {
+    if (mode === 'marking' && isStaff && records) {
       const map: Record<string, string> = {};
-      records?.forEach(r => { if (r.studentId) map[r.studentId] = r.status; });
+      records.forEach(r => { if (r.studentId) map[r.studentId] = r.status; });
       setAttendance(map);
     }
   }, [records, mode, isStaff]);
@@ -287,7 +287,6 @@ export default function AttendancePage() {
           </div>
         ) : (
           <div className="space-y-8 animate-in fade-in duration-500">
-             {/* History Filters */}
              <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
                 <div className="flex items-center gap-3">
                    <Filter size={16} className="text-primary" />

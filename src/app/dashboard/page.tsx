@@ -33,14 +33,8 @@ export default function Dashboard() {
   const [linkRollId, setLinkRollId] = useState('');
   const [isLinking, setIsLinking] = useState(false);
   
-  const [todayDate, setTodayDate] = useState<string | null>(null);
-  const [activeMonthId, setActiveMonthId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const now = new Date();
-    setTodayDate(format(now, 'yyyy-MM-dd'));
-    setActiveMonthId(format(now, 'yyyy-MM'));
-  }, []);
+  const [todayDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const [activeMonthId] = useState(() => format(new Date(), 'yyyy-MM'));
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -60,7 +54,7 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Unified Registry Query (Strictly Filtered)
+  // Unified Registry Query (Strictly Filtered & Memoized)
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -74,7 +68,7 @@ export default function Dashboard() {
   
   const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
-  // Today's Presence Query (Strictly Filtered)
+  // Today's Presence Query (Strictly Filtered & Memoized)
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
@@ -88,7 +82,7 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Monthly Fee Query (Strictly Filtered)
+  // Monthly Fee Query (Strictly Filtered & Memoized)
   const monthlyFeesQuery = useMemoFirebase(() => {
     if (!db || !profileData || !activeMonthId) return null;
     const feeRef = collection(db, 'feeHistory');
@@ -212,7 +206,7 @@ export default function Dashboard() {
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-black text-white italic uppercase tracking-tighter leading-none">Institutional Cockpit</h1>
             <div className="flex items-center gap-3 text-primary text-[10px] font-black uppercase tracking-widest">
-              <Clock size={14} /> {todayDate ? format(new Date(), 'EEEE, MMM do yyyy') : 'Syncing Time...'}
+              <Clock size={14} /> {format(new Date(), 'EEEE, MMM do yyyy')}
             </div>
           </div>
           
@@ -223,11 +217,9 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* --- STAFF DASHBOARD (Full Access) --- */}
         {isStaff && (
           <div className="space-y-20 animate-in fade-in duration-700">
             
-            {/* 1. REGISTRY SUMMARY */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Users className="text-primary" /> Registry Summary</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -237,7 +229,6 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 2. ATTENDANCE SUMMARY (OVERALL) */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><ShieldCheck className="text-primary" /> Overall Presence Summary</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -247,7 +238,6 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 3. BOYS ATTENDANCE (SEPARATE SECTION) */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-blue-500 uppercase italic tracking-tight flex items-center gap-3"><PieChart /> Boys Presence Monitoring</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -257,7 +247,6 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 4. GIRLS ATTENDANCE (SEPARATE SECTION) */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-pink-500 uppercase italic tracking-tight flex items-center gap-3"><PieChart /> Girls Presence Monitoring</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -267,7 +256,6 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 5. FEE SUMMARY (OVERALL) */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Financial Settlement Ledger</h2>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -278,7 +266,6 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 6. GENDER-WISE FEE ANALYTICS */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
                <section className="space-y-8">
                   <h2 className="text-lg font-black text-blue-500 uppercase italic tracking-tight flex items-center gap-3">👦 Boys Financial Status</h2>
@@ -298,7 +285,6 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* --- PARENT / STUDENT DASHBOARD (Strictly Filtered) --- */}
         {(isParent || isStudent) && (
           <div className="space-y-16 animate-in fade-in duration-700">
             <section className="space-y-8">
@@ -359,7 +345,6 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* 📢 BROADCASTS */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
           <div className="lg:col-span-2 space-y-8">
             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Megaphone className="text-primary" /> Institutional Broadcasts</h2>
