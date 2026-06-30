@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -8,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, Filter, User } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -98,8 +97,8 @@ export default function AttendancePage() {
   const filteredStudents = useMemo(() => {
     if (!students) return [];
     return students.filter(s => {
-      const matchesSearch = s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          s.rollNumber.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          (s.rollNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
       if (activeTab === 'all') return matchesSearch;
       if (activeTab === 'boys') return matchesSearch && s.gender === 'Male';
       if (activeTab === 'girls') return matchesSearch && s.gender === 'Female';
@@ -110,8 +109,8 @@ export default function AttendancePage() {
   const filteredHistory = useMemo(() => {
     if (!records) return [];
     return records.filter(r => {
-      const matchesSearch = r.studentName.toLowerCase().includes(historySearch.toLowerCase()) || 
-                            r.rollNumber.toLowerCase().includes(historySearch.toLowerCase());
+      const matchesSearch = (r.studentName || '').toLowerCase().includes(historySearch.toLowerCase()) || 
+                            (r.rollNumber || '').toLowerCase().includes(historySearch.toLowerCase());
       const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -444,7 +443,7 @@ export default function AttendancePage() {
                                   </AlertDialogTrigger>
                                   <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
                                     <AlertDialogHeader>
-                                      <AlertDialogTitle className="text-xl font-black uppercase italic tracking-tighter">Purge Record?</AlertDialogTitle>
+                                      <AlertDialogTitle className="text-xl font-black text-white uppercase italic tracking-tighter">Purge Record?</AlertDialogTitle>
                                       <AlertDialogDescription className="text-muted-foreground font-bold text-xs uppercase tracking-widest">
                                         Irreversible removal of <strong>{r.studentName}</strong>'s registry entry for {r.date}.
                                       </AlertDialogDescription>

@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -199,8 +198,8 @@ export default function FeesPage() {
   }, [students, currentPayments, isStaff]);
 
   const filteredStudents = (students || []).filter(s => {
-    const matchesSearch = s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          s.rollNumber.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch = (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          (s.rollNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesGender = genderFilter === 'all' || s.gender === genderFilter;
     
     const payment = localPayments[s.id] || {};
