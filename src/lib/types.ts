@@ -5,6 +5,8 @@ export type UserStatus = 'Active' | 'Inactive';
 
 export type Gender = 'Male' | 'Female' | null;
 
+export type NotificationType = 'ATTENDANCE' | 'FEE' | 'NOTICE' | 'SYSTEM' | 'EMERGENCY' | 'ANNOUNCEMENT';
+
 export interface User {
   id: string;
   name: string;
@@ -43,10 +45,12 @@ export interface NotificationRecord {
   recipientId: string;
   title: string;
   body: string;
-  type: 'ATTENDANCE' | 'FEE' | 'NOTICE' | 'SYSTEM';
+  type: NotificationType;
   studentId?: string;
   timestamp: string;
   isRead: boolean;
+  senderId?: string;
+  senderName?: string;
 }
 
 export interface AttendanceRecord {
