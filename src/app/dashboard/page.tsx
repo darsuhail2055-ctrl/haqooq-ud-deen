@@ -99,15 +99,44 @@ export default function Dashboard() {
   }, [db]);
   const { data: recentNotices } = useCollection<Notice>(noticesQuery);
 
-  // --- STATS DERIVATION ---
-  const dailyFinancials = useMemo(() => {
-    if (!monthPayments) return { today: 0, month: 0 };
-    const month = monthPayments.reduce((acc, p) => acc + (p.amountPaid || 0), 0);
-    const today = monthPayments
-      .filter(p => p.datePaid === todayDate)
-      .reduce((acc, p) => acc + (p.amountPaid || 0), 0);
-    return { today, month };
-  }, [monthPayments, todayDate]);
+  // --- FINANCIAL STATS DERIVATION ---
+  const financialStats = useMemo(() => {
+    const stats = {
+      today: 0,
+      monthPaid: 0,
+      monthPending: 0,
+      paidCount: 0,
+      unpaidCount: 0,
+    };
+
+    if (!studentsList) return stats;
+
+    const BASE_FEE = 100;
+    const paymentMap = new Map();
+    monthPayments?.forEach(p => paymentMap.set(p.studentId, p));
+
+    studentsList.forEach(student => {
+      const p = paymentMap.get(student.id);
+      const paid = p?.amountPaid || 0;
+      const expected = p?.amountExpected || BASE_FEE;
+      const pending = Math.max(0, expected - paid);
+
+      stats.monthPaid += paid;
+      stats.monthPending += pending;
+
+      if (p?.datePaid === todayDate) {
+        stats.today += p.amountPaid || 0;
+      }
+
+      if (p?.status === 'Paid' || (p && paid >= expected)) {
+        stats.paidCount++;
+      } else {
+        stats.unpaidCount++;
+      }
+    });
+
+    return stats;
+  }, [studentsList, monthPayments, todayDate]);
 
   const detailedAttendanceStats = useMemo(() => {
     if (!studentsList) return null;
@@ -116,11 +145,29 @@ export default function Dashboard() {
       present: 0,
       absent: 0,
       late: 0,
+      boys: { total: 0, present: 0, absent: 0, late: 0 },
+      girls: { total: 0, present: 0, absent: 0, late: 0 }
     };
+
+    studentsList.forEach(s => {
+      if (s.gender === 'Male') stats.boys.total++;
+      else if (s.gender === 'Female') stats.girls.total++;
+    });
+
     todayAttendance?.forEach(a => {
-      if (a.status === 'Present') stats.present++;
-      else if (a.status === 'Absent') stats.absent++;
-      else if (a.status === 'Late') stats.late++;
+      if (a.status === 'Present') {
+        stats.present++;
+        if (a.gender === 'Male') stats.boys.present++;
+        else if (a.gender === 'Female') stats.girls.present++;
+      } else if (a.status === 'Absent') {
+        stats.absent++;
+        if (a.gender === 'Male') stats.boys.absent++;
+        else if (a.gender === 'Female') stats.girls.absent++;
+      } else if (a.status === 'Late') {
+        stats.late++;
+        if (a.gender === 'Male') stats.boys.late++;
+        else if (a.gender === 'Female') stats.girls.late++;
+      }
     });
     return stats;
   }, [studentsList, todayAttendance]);
@@ -197,28 +244,124 @@ export default function Dashboard() {
         </div>
 
         {isStaff && (
-          <section className="space-y-8">
-            <div className="space-y-6">
+          <section className="space-y-12">
+            {/* Attendance Analytics */}
+            <div className="space-y-8">
               <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
                 <Activity className="text-primary" /> Daily Presence Logs
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
-                <StatCard title="Enrolled" value={detailedAttendanceStats?.total.toString() || '0'} label="Identity Registry" icon={<Users />} color="bg-zinc-950/40 border-white/5" />
-                <StatCard title="Present Today" value={detailedAttendanceStats?.present.toString() || '0'} label={todayDate} icon={<ShieldCheck />} color="bg-green-600/10 border-green-600/20" iconColor="text-green-500" />
-                <StatCard title="Absent Today" value={detailedAttendanceStats?.absent.toString() || '0'} label={todayDate} icon={<ShieldAlert />} color="bg-primary/10 border-primary/20" iconColor="text-primary" />
-                <StatCard title="Late Records" value={detailedAttendanceStats?.late.toString() || '0'} label={todayDate} icon={<Clock />} color="bg-amber-600/10 border-amber-600/20" iconColor="text-amber-500" />
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {/* Total Stats */}
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
+                  <div className="flex items-center gap-4 mb-6">
+                    <div className="p-3 bg-primary/10 rounded-xl text-primary"><Users size={24} /></div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Overall Registry</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-[9px] font-black uppercase text-muted-foreground mb-1">Total</p>
+                      <p className="text-2xl font-black text-white italic">{detailedAttendanceStats?.total}</p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] font-black uppercase text-green-500 mb-1">Present</p>
+                      <p className="text-2xl font-black text-white italic">{detailedAttendanceStats?.present}</p>
+                    </div>
+                  </div>
+                </Card>
+
+                {/* Boys Stats */}
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
+                  <div className="flex items-center gap-4 mb-6">
+                    <div className="p-3 bg-blue-600/10 rounded-xl text-blue-500"><GraduationCap size={24} /></div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Boys Presence</p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-green-500">P</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.boys.present}</p>
+                    </div>
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-primary">A</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.boys.absent}</p>
+                    </div>
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-amber-500">L</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.boys.late}</p>
+                    </div>
+                  </div>
+                </Card>
+
+                {/* Girls Stats */}
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
+                  <div className="flex items-center gap-4 mb-6">
+                    <div className="p-3 bg-pink-600/10 rounded-xl text-pink-500"><Heart size={24} /></div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Girls Presence</p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-green-500">P</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.girls.present}</p>
+                    </div>
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-primary">A</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.girls.absent}</p>
+                    </div>
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-amber-500">L</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.girls.late}</p>
+                    </div>
+                  </div>
+                </Card>
               </div>
             </div>
 
-            <div className="space-y-6">
+            {/* Financial Analytics */}
+            <div className="space-y-8">
               <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
                 <Wallet className="text-primary" /> Financial Registry Monitoring
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
-                <StatCard title="Today Collected" value={`₹${dailyFinancials.today}`} label={todayDate} icon={<TrendingUp />} color="bg-green-600/10 border-green-600/20" iconColor="text-green-500" />
-                <StatCard title="Monthly Total" value={`₹${dailyFinancials.month}`} label={currentMonth} icon={<Wallet />} color="bg-primary text-white shadow-xl shadow-primary/20" />
-                <StatCard title="Settled Scholars" value={monthPayments?.filter(p => p.status === 'Paid').length.toString() || '0'} label="Monthly Compliance" icon={<ShieldCheck />} color="bg-zinc-950/40 border-white/5" />
-                <StatCard title="Pending Ledger" value={monthPayments?.filter(p => p.status === 'Unpaid').length.toString() || '0'} label="Awaiting Settlement" icon={<Clock />} color="bg-zinc-950/40 border-white/5" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <StatCard 
+                  title="This Month's Collection" 
+                  value={`₹${financialStats.monthPaid}`} 
+                  label={currentMonth} 
+                  icon={<Wallet />} 
+                  color="bg-primary text-white shadow-xl shadow-primary/20" 
+                />
+                <StatCard 
+                  title="Total Pending" 
+                  value={`₹${financialStats.monthPending}`} 
+                  label="Outstanding" 
+                  icon={<TrendingUp />} 
+                  color="bg-zinc-950/40 border-white/5" 
+                  iconColor="text-primary" 
+                />
+                <StatCard 
+                  title="Today's Collection" 
+                  value={`₹${financialStats.today}`} 
+                  label={todayDate} 
+                  icon={<TrendingUp />} 
+                  color="bg-green-600/10 border-green-600/20" 
+                  iconColor="text-green-500" 
+                />
+                <StatCard 
+                  title="Settled Scholars" 
+                  value={financialStats.paidCount.toString()} 
+                  label="Monthly Compliance" 
+                  icon={<ShieldCheck />} 
+                  color="bg-zinc-950/40 border-white/5" 
+                  iconColor="text-green-500" 
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                 <StatCard 
+                  title="Unpaid Scholars" 
+                  value={financialStats.unpaidCount.toString()} 
+                  label="Action Required" 
+                  icon={<Clock />} 
+                  color="bg-zinc-950/40 border-white/5" 
+                  iconColor="text-amber-500" 
+                />
               </div>
             </div>
           </section>
