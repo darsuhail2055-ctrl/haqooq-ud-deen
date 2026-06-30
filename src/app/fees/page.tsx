@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
@@ -14,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   Loader2, Wallet, Save, TrendingUp, 
   IndianRupee, History, ClipboardList, 
-  ArrowUpRight, Calendar, Filter, Trash2
+  ArrowUpRight, Calendar, Filter, Trash2, Search
 } from 'lucide-react';
 import { collection, doc, writeBatch, query, where, orderBy, limit, deleteDoc } from 'firebase/firestore';
 import { User, Student, FeeTransaction } from '@/lib/types';
@@ -75,20 +74,14 @@ export default function FeesPage() {
     if (!db || !profile) return null;
     const histRef = collection(db, 'feeHistory');
     
-    // For ledger view, we only need history for the current month
-    // For history view, we want overall history
     let q = query(histRef, orderBy('timestamp', 'desc'));
-    
-    if (viewMode === 'ledger' && isStaff) {
-       q = query(q, where('monthId', '==', monthId));
-    }
     
     if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
     if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
     
     if (!isStaff && !isParent && !isStudent) return null;
     return query(q, limit(500));
-  }, [db, !!profile, viewMode, monthId, isStaff, isParent, isStudent, user?.uid]);
+  }, [db, !!profile, isStaff, isParent, isStudent, user?.uid]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(monthlyHistoryQuery);
 
@@ -118,7 +111,6 @@ export default function FeesPage() {
       
       const status = newMonthPaidTotal >= totalAssigned && totalAssigned > 0 ? 'Settled' : (newMonthPaidTotal > 0 ? 'Partial' : 'Unpaid');
       
-      // Each payment is a NEW document in history to preserve immutable audit trail
       const txId = `tx_${Date.now()}_${studentId}`;
       const docRef = doc(db, 'feeHistory', txId);
 
@@ -159,8 +151,8 @@ export default function FeesPage() {
         if (student.parentId) {
           const notifId = `notif_fee_${Date.now()}_${studentId}`;
           batch.set(doc(db, 'notifications', notifId), {
-            id: notifId, recipientId: student.parentId, title: `Monthly Fee: ${monthName}`,
-            body: `Payment of ₹${additionalAmount} received for ${student.name}. Status: ${status}.`,
+            id: notifId, recipientId: student.parentId, title: `Financial Update: ${monthName}`,
+            body: `Institutional payment of ₹${additionalAmount} received for ${student.name}. Status: ${status}.`,
             type: 'FEE', studentId: studentId, timestamp: timestamp, isRead: false
           });
         }
@@ -169,7 +161,7 @@ export default function FeesPage() {
 
     try {
       await batch.commit();
-      toast({ title: "Monthly Registry Synchronized" });
+      toast({ title: "Audit Trail Synchronized", description: "Monthly settlement registry updated permanently." });
       setLocalChanges({});
     } catch (e) {
       toast({ variant: "destructive", title: "Sync Failure" });
@@ -360,22 +352,24 @@ export default function FeesPage() {
                       </SelectContent>
                    </Select>
                 </div>
-                <div className="relative flex-1 max-w-sm">
-                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
-                   <Input 
-                      placeholder="Filter student name..." 
-                      value={historyStudentFilter} 
-                      onChange={(e) => setHistoryStudentFilter(e.target.value)}
-                      className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px]"
-                   />
-                </div>
+                {!isStudent && (
+                  <div className="relative flex-1 max-w-sm">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
+                    <Input 
+                        placeholder="Filter scholar name..." 
+                        value={historyStudentFilter} 
+                        onChange={(e) => setHistoryStudentFilter(e.target.value)}
+                        className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px]"
+                    />
+                  </div>
+                )}
                 <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryStudentFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
              </Card>
 
              <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
               <CardHeader className="p-10 border-b border-white/5 bg-white/2">
                 <CardTitle className="text-xl font-black text-white uppercase italic tracking-tighter flex items-center gap-4">
-                  <History className="text-primary" size={24} /> {isStudent ? 'My Payment Ledger' : isParent ? 'Scholar Payment History' : 'Institutional Audit Trail'}
+                  <History className="text-primary" size={24} /> {isStudent ? 'My Audit History' : isParent ? 'Scholar Audit History' : 'Institutional Audit Trail'}
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
@@ -424,7 +418,7 @@ export default function FeesPage() {
                                   <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
                                      <AlertDialogHeader>
                                         <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Transaction?</AlertDialogTitle>
-                                        <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Irreversible. Remove this payment from the permanent audit trail?</AlertDialogDescription>
+                                        <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Irreversible action. Remove this financial record from the permanent audit trail?</AlertDialogDescription>
                                      </AlertDialogHeader>
                                      <AlertDialogFooter>
                                         <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>

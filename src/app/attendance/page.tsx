@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -79,10 +78,13 @@ export default function AttendancePage() {
       let q = query(attRef, orderBy('date', 'desc'));
       if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
       if (isStudent && user?.uid) q = query(q, where('studentId', '==', user?.uid));
+      
+      if (historyDateFilter) q = query(q, where('date', '==', historyDateFilter));
+      
       if (!isStaff && !isParent && !isStudent) return null;
       return query(q, limit(500));
     }
-  }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid]);
+  }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, historyDateFilter]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
 
@@ -111,10 +113,9 @@ export default function AttendancePage() {
     return records.filter(r => {
       const matchesStatus = historyStatusFilter === 'ALL' || r.status === historyStatusFilter;
       const matchesGender = historyGenderFilter === 'ALL' || r.gender === historyGenderFilter;
-      const matchesDate = !historyDateFilter || r.date === historyDateFilter;
-      return matchesStatus && matchesGender && matchesDate;
+      return matchesStatus && matchesGender;
     });
-  }, [records, historyStatusFilter, historyGenderFilter, historyDateFilter]);
+  }, [records, historyStatusFilter, historyGenderFilter]);
 
   const handleMarkAttendance = (studentId: string, status: 'Present' | 'Absent' | 'Late') => {
     if (!isStaff) return;
@@ -155,8 +156,8 @@ export default function AttendancePage() {
         if (student.parentId) {
           const notifId = `notif_att_${Date.now()}_${studentId}`;
           setDoc(doc(db, 'notifications', notifId), {
-            id: notifId, recipientId: student.parentId, title: `Attendance Update: ${student.name}`,
-            body: `Your child was marked ${status} for ${dateStr}.`,
+            id: notifId, recipientId: student.parentId, title: `Attendance Alert: ${student.name}`,
+            body: `Presence registry updated: ${status} for ${dateStr}.`,
             type: 'ATTENDANCE', studentId: studentId, timestamp: now.toISOString(), isRead: false
           });
         }
@@ -164,7 +165,7 @@ export default function AttendancePage() {
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Registry Synchronized" });
+      toast({ title: "Registry Synchronized", description: "Temporal presence data permanently recorded." });
     }).finally(() => setSaving(false));
   };
 
@@ -305,18 +306,20 @@ export default function AttendancePage() {
                       </SelectContent>
                    </Select>
                 </div>
-                <div className="w-48">
-                   <Select value={historyGenderFilter} onValueChange={setHistoryGenderFilter}>
-                      <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
-                         <SelectValue placeholder="Gender" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
-                         <SelectItem value="ALL">All Genders</SelectItem>
-                         <SelectItem value="Male">Boys</SelectItem>
-                         <SelectItem value="Female">Girls</SelectItem>
-                      </SelectContent>
-                   </Select>
-                </div>
+                {isAdmin && (
+                  <div className="w-48">
+                    <Select value={historyGenderFilter} onValueChange={setHistoryGenderFilter}>
+                        <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                          <SelectValue placeholder="Gender" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                          <SelectItem value="ALL">All Genders</SelectItem>
+                          <SelectItem value="Male">Boys</SelectItem>
+                          <SelectItem value="Female">Girls</SelectItem>
+                        </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="relative">
                    <CalendarIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
                    <Input 
@@ -377,7 +380,7 @@ export default function AttendancePage() {
                                   <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-[2rem] text-white">
                                     <AlertDialogHeader>
                                       <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Registry Entry?</AlertDialogTitle>
-                                      <AlertDialogDescription className="text-[11px] font-bold uppercase text-muted-foreground mt-4">Permanently remove this presence record? Irreversible.</AlertDialogDescription>
+                                      <AlertDialogDescription className="text-[11px] font-bold uppercase text-muted-foreground mt-4">Permanently remove this presence record from the institutional registry? Irreversible.</AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <AlertDialogFooter className="mt-8 gap-4">
                                       <AlertDialogCancel className="bg-white/5 border-none rounded-xl font-black h-12">Cancel</AlertDialogCancel>
@@ -392,7 +395,7 @@ export default function AttendancePage() {
                         {!filteredHistory.length && (
                           <TableRow>
                             <TableCell colSpan={isAdmin ? 4 : 3} className="py-24 text-center opacity-20">
-                              <p className="text-[10px] font-black uppercase italic">Ledger Empty</p>
+                              <p className="text-[10px] font-black uppercase italic">Registry Empty</p>
                             </TableCell>
                           </TableRow>
                         )}

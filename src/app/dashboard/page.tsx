@@ -3,14 +3,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Activity, Wallet, 
   Clock, TrendingUp, Megaphone, Plus, User as UserIcon,
-  CheckCircle2, XCircle, AlertCircle, IndianRupee
+  CheckCircle2, XCircle, AlertCircle, IndianRupee, PieChart
 } from 'lucide-react';
 import { collection, query, doc, where, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, Notice, FeeTransaction } from '@/lib/types';
@@ -130,6 +130,11 @@ export default function Dashboard() {
       monthlyPending: 0,
       monthlySettled: 0,
       monthlyPendingCount: 0,
+
+      boysPaid: 0,
+      boysPending: 0,
+      girlsPaid: 0,
+      girlsPending: 0,
     };
     
     if (registryList) {
@@ -144,6 +149,14 @@ export default function Dashboard() {
         s.monthlyPending += pending;
         if (settled) s.monthlySettled++;
         else s.monthlyPendingCount++;
+
+        if (st.gender === 'Male') {
+          s.boysPaid += paid;
+          s.boysPending += pending;
+        } else {
+          s.girlsPaid += paid;
+          s.girlsPending += pending;
+        }
       });
     }
     
@@ -212,7 +225,9 @@ export default function Dashboard() {
 
         {/* --- STAFF DASHBOARD (Full Access) --- */}
         {isStaff && (
-          <div className="space-y-16 animate-in fade-in duration-700">
+          <div className="space-y-20 animate-in fade-in duration-700">
+            
+            {/* 1. REGISTRY SUMMARY */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Users className="text-primary" /> Registry Summary</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -222,6 +237,7 @@ export default function Dashboard() {
               </div>
             </section>
 
+            {/* 2. ATTENDANCE SUMMARY (OVERALL) */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><ShieldCheck className="text-primary" /> Overall Presence Summary</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -231,15 +247,54 @@ export default function Dashboard() {
               </div>
             </section>
 
+            {/* 3. BOYS ATTENDANCE (SEPARATE SECTION) */}
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Monthly Settlement</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard title="Monthly Paid" value={`₹${stats.monthlyPaid}`} label="Active Collection" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
-                <StatCard title="Monthly Pending" value={`₹${stats.monthlyPending}`} label="Outstanding Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
-                <StatCard title="Settled Scholars" value={stats.monthlySettled.toString()} label="Cleared Profiles" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
-                <StatCard title="Pending Scholars" value={stats.monthlyPendingCount.toString()} label="Awaiting Payment" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+              <h2 className="text-xl font-black text-blue-500 uppercase italic tracking-tight flex items-center gap-3"><PieChart /> Boys Presence Monitoring</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Boys Present" value={stats.boysPresent.toString()} label="Male Verified" icon={<CheckCircle2 />} color="bg-blue-500/10 border-blue-500/20" iconColor="text-blue-500" />
+                <StatCard title="Boys Absent" value={stats.boysAbsent.toString()} label="Male Missing" icon={<XCircle />} color="bg-blue-500/10 border-blue-500/20" iconColor="text-blue-500" />
+                <StatCard title="Boys Late" value={stats.boysLate.toString()} label="Male Delayed" icon={<Clock />} color="bg-blue-500/10 border-blue-500/20" iconColor="text-blue-500" />
               </div>
             </section>
+
+            {/* 4. GIRLS ATTENDANCE (SEPARATE SECTION) */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-pink-500 uppercase italic tracking-tight flex items-center gap-3"><PieChart /> Girls Presence Monitoring</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Girls Present" value={stats.girlsPresent.toString()} label="Female Verified" icon={<CheckCircle2 />} color="bg-pink-500/10 border-pink-500/20" iconColor="text-pink-500" />
+                <StatCard title="Girls Absent" value={stats.girlsAbsent.toString()} label="Female Missing" icon={<XCircle />} color="bg-pink-500/10 border-pink-500/20" iconColor="text-pink-500" />
+                <StatCard title="Girls Late" value={stats.girlsLate.toString()} label="Female Delayed" icon={<Clock />} color="bg-pink-500/10 border-pink-500/20" iconColor="text-pink-500" />
+              </div>
+            </section>
+
+            {/* 5. FEE SUMMARY (OVERALL) */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Financial Settlement Ledger</h2>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <StatCard title="Total Collected" value={`₹${stats.monthlyPaid}`} label="Global Paid" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
+                <StatCard title="Total Pending" value={`₹${stats.monthlyPending}`} label="Global Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
+                <StatCard title="Paid Scholars" value={stats.monthlySettled.toString()} label="Cleared Profiles" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Pending Scholars" value={stats.monthlyPendingCount.toString()} label="Awaiting Settlement" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+              </div>
+            </section>
+
+            {/* 6. GENDER-WISE FEE ANALYTICS */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+               <section className="space-y-8">
+                  <h2 className="text-lg font-black text-blue-500 uppercase italic tracking-tight flex items-center gap-3">👦 Boys Financial Status</h2>
+                  <div className="grid grid-cols-2 gap-4">
+                     <StatCard title="Boys Paid" value={`₹${stats.boysPaid}`} label="Male Collection" icon={<Wallet />} color="bg-zinc-950" iconColor="text-blue-500" />
+                     <StatCard title="Boys Pending" value={`₹${stats.boysPending}`} label="Male Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-blue-500" />
+                  </div>
+               </section>
+               <section className="space-y-8">
+                  <h2 className="text-lg font-black text-pink-500 uppercase italic tracking-tight flex items-center gap-3">👧 Girls Financial Status</h2>
+                  <div className="grid grid-cols-2 gap-4">
+                     <StatCard title="Girls Paid" value={`₹${stats.girlsPaid}`} label="Female Collection" icon={<Wallet />} color="bg-zinc-950" iconColor="text-pink-500" />
+                     <StatCard title="Girls Pending" value={`₹${stats.girlsPending}`} label="Female Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-pink-500" />
+                  </div>
+               </section>
+            </div>
           </div>
         )}
 
