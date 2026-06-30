@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, Wallet, 
-  Mail, Calendar, Megaphone, Clock, TrendingUp, ChevronRight, Plus, Link as LinkIcon, Bell
+  Mail, Calendar, Megaphone, Clock, TrendingUp, Bell, Plus, Link as LinkIcon
 } from 'lucide-react';
 import { collection, query, doc, where, setDoc, getDoc, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, FeePayment, Notice, NotificationRecord } from '@/lib/types';
@@ -18,10 +18,11 @@ import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import Link from 'next/link';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useFCM } from '@/hooks/use-fcm';
+import { UserAvatar } from '@/components/ui/user-avatar';
 
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
@@ -48,12 +49,6 @@ export default function Dashboard() {
   
   const { data: profileData, loading: profileLoading } = useDoc<User>(profileRef);
 
-  const notificationsQuery = useMemoFirebase(() => {
-    if (!db || !user?.uid) return null;
-    return query(collection(db, 'notifications'), where('recipientId', '==', user.uid), orderBy('timestamp', 'desc'), limit(10));
-  }, [db, user?.uid]);
-  const { data: notifications } = useCollection<NotificationRecord>(notificationsQuery);
-
   useEffect(() => {
     const timer = setTimeout(() => {
       if (userLoading || profileLoading || (!profileData && !profileLoading)) {
@@ -74,29 +69,47 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  const studentsCountQuery = useMemoFirebase(() => {
-    if (!db || !isStaff) return null;
-    return collection(db, 'students');
-  }, [db, isStaff]);
-  const { data: studentsList } = useCollection<Student>(studentsCountQuery);
+  // Unified Population Query
+  const registryQuery = useMemoFirebase(() => {
+    if (!db || !profileData) return null;
+    const studentsRef = collection(db, 'students');
+    if (isStaff) return studentsRef;
+    if (isParent && profileData.studentIds?.length) {
+      return query(studentsRef, where('id', 'in', profileData.studentIds));
+    }
+    if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
+    return null;
+  }, [db, isStaff, isParent, isStudent, profileData?.studentIds, user?.uid]);
+  
+  const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
-  const attendanceTodayQuery = useMemoFirebase(() => {
-    if (!db || !isStaff || !todayDate) return null;
-    return query(collection(db, 'attendance'), where('date', '==', todayDate));
-  }, [db, isStaff, todayDate]);
-  const { data: todayAttendance } = useCollection<AttendanceRecord>(attendanceTodayQuery);
+  // Unified Presence Query
+  const presenceQuery = useMemoFirebase(() => {
+    if (!db || !profileData || !todayDate) return null;
+    const attRef = collection(db, 'attendance');
+    if (isStaff) return query(attRef, where('date', '==', todayDate));
+    if (isParent && profileData.studentIds?.length) {
+      return query(attRef, where('date', '==', todayDate), where('studentId', 'in', profileData.studentIds));
+    }
+    if (isStudent) return query(attRef, where('date', '==', todayDate), where('studentId', '==', user?.uid));
+    return null;
+  }, [db, isStaff, isParent, isStudent, todayDate, profileData?.studentIds, user?.uid]);
+  
+  const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  const monthPaymentsQuery = useMemoFirebase(() => {
-    if (!db || !isStaff || !currentMonth) return null;
-    return query(collection(db, 'payments'), where('month', '==', currentMonth));
-  }, [db, isStaff, currentMonth]);
-  const { data: monthPayments } = useCollection<FeePayment>(monthPaymentsQuery);
-
-  const parentChildrenQuery = useMemoFirebase(() => {
-    if (!db || !isParent || !profileData?.studentIds?.length) return null;
-    return query(collection(db, 'students'), where('id', 'in', profileData.studentIds));
-  }, [db, isParent, profileData?.studentIds]);
-  const { data: childrenList } = useCollection<Student>(parentChildrenQuery);
+  // Unified Financial Query
+  const financeQuery = useMemoFirebase(() => {
+    if (!db || !profileData || !currentMonth) return null;
+    const payRef = collection(db, 'payments');
+    if (isStaff) return query(payRef, where('month', '==', currentMonth));
+    if (isParent && profileData.studentIds?.length) {
+      return query(payRef, where('month', '==', currentMonth), where('studentId', 'in', profileData.studentIds));
+    }
+    if (isStudent) return query(payRef, where('month', '==', currentMonth), where('studentId', '==', user?.uid));
+    return null;
+  }, [db, isStaff, isParent, isStudent, currentMonth, profileData?.studentIds, user?.uid]);
+  
+  const { data: financeList } = useCollection<FeePayment>(financeQuery);
 
   const noticesQuery = useMemoFirebase(() => {
     if (!db) return null;
@@ -104,46 +117,49 @@ export default function Dashboard() {
   }, [db]);
   const { data: recentNotices } = useCollection<Notice>(noticesQuery);
 
+  const notificationsQuery = useMemoFirebase(() => {
+    if (!db || !user?.uid) return null;
+    return query(collection(db, 'notifications'), where('recipientId', '==', user.uid), orderBy('timestamp', 'desc'), limit(10));
+  }, [db, user?.uid]);
+  const { data: notifications } = useCollection<NotificationRecord>(notificationsQuery);
+
+  // Computed Statistics (Role-Agnostic)
   const financialStats = useMemo(() => {
-    const stats = { today: 0, monthPaid: 0, monthPending: 0, paidCount: 0, unpaidCount: 0 };
-    if (!studentsList) return stats;
+    const stats = { totalTarget: 0, collected: 0, pending: 0, paidCount: 0, unpaidCount: 0 };
+    if (!registryList) return stats;
     const BASE_FEE = 100;
     const paymentMap = new Map();
-    monthPayments?.forEach(p => paymentMap.set(p.studentId, p));
-    studentsList.forEach(student => {
+    financeList?.forEach(p => paymentMap.set(p.studentId, p));
+    
+    registryList.forEach(student => {
       const p = paymentMap.get(student.id);
       const paid = p?.amountPaid || 0;
       const expected = p?.amountExpected || BASE_FEE;
-      const pending = Math.max(0, expected - paid);
-      stats.monthPaid += paid;
-      stats.monthPending += pending;
-      if (p?.datePaid === todayDate) stats.today += p.amountPaid || 0;
-      if (p?.status === 'Paid' || (p && paid >= expected)) stats.paidCount++;
+      stats.totalTarget += expected;
+      stats.collected += paid;
+      stats.pending += Math.max(0, expected - paid);
+      if (p?.status === 'Paid' || paid >= expected) stats.paidCount++;
       else stats.unpaidCount++;
     });
     return stats;
-  }, [studentsList, monthPayments, todayDate]);
+  }, [registryList, financeList]);
 
-  const detailedAttendanceStats = useMemo(() => {
-    if (!studentsList) return null;
-    const stats = { total: studentsList.length, present: 0, absent: 0, late: 0, boys: { total: 0, present: 0, absent: 0, late: 0 }, girls: { total: 0, present: 0, absent: 0, late: 0 } };
-    studentsList.forEach(s => {
+  const presenceStats = useMemo(() => {
+    const stats = { total: 0, present: 0, absent: 0, late: 0, boys: { total: 0, present: 0 }, girls: { total: 0, present: 0 } };
+    if (!registryList) return stats;
+    stats.total = registryList.length;
+    registryList.forEach(s => {
       if (s.gender === 'Male') stats.boys.total++; else if (s.gender === 'Female') stats.girls.total++;
     });
-    todayAttendance?.forEach(a => {
+    presenceList?.forEach(a => {
       if (a.status === 'Present') {
         stats.present++;
         if (a.gender === 'Male') stats.boys.present++; else if (a.gender === 'Female') stats.girls.present++;
-      } else if (a.status === 'Absent') {
-        stats.absent++;
-        if (a.gender === 'Male') stats.boys.absent++; else if (a.gender === 'Female') stats.girls.absent++;
-      } else if (a.status === 'Late') {
-        stats.late++;
-        if (a.gender === 'Male') stats.boys.late++; else if (a.gender === 'Female') stats.girls.late++;
-      }
+      } else if (a.status === 'Absent') stats.absent++;
+      else if (a.status === 'Late') stats.late++;
     });
     return stats;
-  }, [studentsList, todayAttendance]);
+  }, [registryList, presenceList]);
 
   const performRepair = useCallback(() => {
     if (!user || !db || isRepairingRef.current) return;
@@ -207,6 +223,46 @@ export default function Dashboard() {
     return <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center gap-8"><ShieldAlert className="text-primary animate-pulse" size={80} /><div className="space-y-4 max-w-sm"><h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Timeout</h2><Button onClick={performRepair} disabled={isSyncing} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">{isSyncing ? <Loader2 className="animate-spin mr-2" /> : <RefreshCw className="mr-2" size={16} />}Authorize Identity Restoration</Button></div></div>;
   }
 
+  // Handle Parent Empty State
+  if (isParent && (!profileData?.studentIds || profileData.studentIds.length === 0)) {
+    return (
+      <DashboardLayout user={profileData as User}>
+        <div className="flex flex-col items-center justify-center py-32 text-center space-y-8 animate-in fade-in zoom-in duration-700">
+           <div className="relative">
+              <ShieldAlert className="text-primary/10" size={120} />
+              <LinkIcon className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-primary" size={40} />
+           </div>
+           <div className="space-y-3 max-w-md">
+             <h2 className="text-3xl font-black uppercase italic tracking-tighter text-white">No Linked Scholars</h2>
+             <p className="text-xs font-bold uppercase text-muted-foreground tracking-widest leading-relaxed">Your guardian profile is verified, but no student identities have been associated with your account.</p>
+           </div>
+           <Dialog open={isLinkDialogOpen} onOpenChange={setIsLinkDialogOpen}>
+              <DialogTrigger asChild>
+                <Button className="bg-primary text-white h-16 px-12 rounded-2xl font-black uppercase text-[11px] tracking-widest shadow-2xl shadow-primary/20 hover:scale-105 transition-all">
+                  <Plus size={20} className="mr-2" /> Associate Scholar Identity
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
+                <DialogHeader className="pb-4">
+                  <DialogTitle className="text-2xl font-black uppercase italic tracking-tighter text-white">Associate Scholar Identity</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-6 py-6">
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Scholar Roll ID</Label>
+                    <Input placeholder="e.g. S-1234" className="h-14 bg-white/5 border-white/10 rounded-2xl font-black text-white uppercase text-lg tracking-widest focus:border-primary" value={linkRollId} onChange={(e) => setLinkRollId(e.target.value)} />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="ghost" onClick={() => setIsLinkDialogOpen(false)} className="font-black uppercase tracking-widest text-[10px] text-white h-14">Abort</Button>
+                  <Button onClick={handleLinkStudent} disabled={isLinking} className="bg-primary text-white h-14 px-10 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">Link Scholar</Button>
+                </DialogFooter>
+              </DialogContent>
+           </Dialog>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout user={profileData as User}>
       <div className="space-y-10 pb-12">
@@ -234,7 +290,7 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button variant="ghost" onClick={() => setIsLinkDialogOpen(false)} className="font-black uppercase tracking-widest text-[10px] text-white">Abort</Button>
+                  <Button variant="ghost" onClick={() => setIsLinkDialogOpen(false)} className="font-black uppercase tracking-widest text-[10px] text-white h-14">Abort</Button>
                   <Button onClick={handleLinkStudent} disabled={isLinking} className="bg-primary text-white h-14 px-10 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">Link Scholar</Button>
                 </DialogFooter>
               </DialogContent>
@@ -242,78 +298,137 @@ export default function Dashboard() {
           )}
         </div>
 
-        {isStaff && (
-          <section className="space-y-12">
-            <div className="space-y-8">
-              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-primary" /> Daily Presence Logs</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-3xl border border-white/5">
-                  <div className="flex items-center justify-between mb-8"><div className="flex items-center gap-4"><div className="p-3 bg-primary/10 rounded-xl text-primary"><Users size={24} /></div><p className="text-[10px] font-black uppercase tracking-widest text-white/50 italic">Overall Registry</p></div></div>
-                  <div className="grid grid-cols-2 gap-8"><div><p className="text-[9px] font-black uppercase text-muted-foreground mb-2 italic">Total Enrolled</p><p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.total}</p></div><div><p className="text-[9px] font-black uppercase text-green-500 mb-2 italic">Present Today</p><p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.present}</p></div></div>
-                </Card>
-                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-3xl border border-white/5">
-                  <div className="flex items-center justify-between mb-8"><div className="flex items-center gap-4"><div className="p-3 bg-blue-600/10 rounded-xl text-blue-500"><GraduationCap size={24} /></div><p className="text-[10px] font-black uppercase tracking-widest text-white/50 italic">Boys Registry</p></div></div>
-                  <div className="grid grid-cols-2 gap-8"><div><p className="text-[9px] font-black uppercase text-muted-foreground mb-2 italic">Total Boys</p><p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.boys.total}</p></div><div><p className="text-[9px] font-black uppercase text-green-500 mb-2 italic">Present</p><p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.boys.present}</p></div></div>
-                </Card>
-                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-3xl border border-white/5">
-                  <div className="flex items-center justify-between mb-8"><div className="flex items-center gap-4"><div className="p-3 bg-pink-600/10 rounded-xl text-pink-500"><Heart size={24} /></div><p className="text-[10px] font-black uppercase tracking-widest text-white/50 italic">Girls Registry</p></div></div>
-                  <div className="grid grid-cols-2 gap-8"><div><p className="text-[9px] font-black uppercase text-muted-foreground mb-2 italic">Total Girls</p><p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.girls.total}</p></div><div><p className="text-[9px] font-black uppercase text-green-500 mb-2 italic">Present</p><p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.girls.present}</p></div></div>
-                </Card>
+        {/* Global Summary Cards (Contextual) */}
+        <section className="space-y-12 animate-in slide-in-from-bottom-4 duration-700">
+           <div className="space-y-8">
+              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-primary" /> Institutional Registry Summary</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <StatCard 
+                  title={isParent ? "Children Enrolled" : isStudent ? "Registry Status" : "Total Population"} 
+                  value={presenceStats.total.toString()} 
+                  label="Registry Count" 
+                  icon={<Users />} 
+                  color="bg-zinc-950/40 border-white/5" 
+                  iconColor="text-primary" 
+                />
+                <StatCard 
+                  title="Today's Presence" 
+                  value={`${presenceStats.present}/${presenceStats.total}`} 
+                  label={todayDate} 
+                  icon={<ShieldCheck />} 
+                  color="bg-green-600/10 border-green-600/20" 
+                  iconColor="text-green-500" 
+                />
+                <StatCard 
+                  title="Financial Settlement" 
+                  value={`₹${financialStats.collected}`} 
+                  label={currentMonth} 
+                  icon={<Wallet />} 
+                  color="bg-primary text-white shadow-xl shadow-primary/20" 
+                />
+                <StatCard 
+                  title="Pending Amount" 
+                  value={`₹${financialStats.pending}`} 
+                  label="Institutional Balance" 
+                  icon={<TrendingUp />} 
+                  color="bg-zinc-950/40 border-white/5" 
+                  iconColor="text-destructive" 
+                />
               </div>
-            </div>
-            <div className="space-y-8">
-              <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Wallet className="text-primary" /> Financial Registry Monitoring</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard title="This Month's Collection" value={`₹${financialStats.monthPaid}`} label={currentMonth} icon={<Wallet />} color="bg-primary text-white shadow-xl shadow-primary/20" />
-                <StatCard title="Total Pending" value={`₹${financialStats.monthPending}`} label="Outstanding" icon={<TrendingUp />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
-                <StatCard title="Today's Collection" value={`₹${financialStats.today}`} label={todayDate} icon={<TrendingUp />} color="bg-green-600/10 border-green-600/20" iconColor="text-green-500" />
-                <StatCard title="Settled Scholars" value={financialStats.paidCount.toString()} label="Monthly Compliance" icon={<ShieldCheck />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
-              </div>
-            </div>
+           </div>
+        </section>
+
+        {/* Multi-Scholar Detail Section for Parents */}
+        {isParent && registryList && registryList.length > 0 && (
+          <section className="space-y-8 animate-in slide-in-from-bottom-4 delay-100 duration-700">
+             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><GraduationCap className="text-primary" /> Scholar Network Details</h2>
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {registryList.map(scholar => {
+                  const attToday = presenceList?.find(a => a.studentId === scholar.id);
+                  const payMonth = financeList?.find(p => p.studentId === scholar.id);
+                  return (
+                    <Card key={scholar.id} className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-3xl border transition-all hover:border-primary/30">
+                       <div className="flex items-center gap-6 mb-8">
+                          <UserAvatar src={scholar.avatar} name={scholar.name} role="STUDENT" gender={scholar.gender} size="lg" className="ring-2 ring-primary/20" />
+                          <div>
+                             <h3 className="text-2xl font-black text-white uppercase italic tracking-tighter">{scholar.name}</h3>
+                             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Roll ID: {scholar.rollNumber} • {scholar.className}</p>
+                          </div>
+                       </div>
+                       <div className="grid grid-cols-2 gap-4">
+                          <div className="bg-white/5 rounded-2xl p-4 space-y-1">
+                             <p className="text-[8px] font-black uppercase text-muted-foreground">Today's Status</p>
+                             <Badge className={cn(
+                               "font-black uppercase text-[9px] px-3 py-1 rounded-lg",
+                               attToday?.status === 'Present' ? "bg-green-600" : attToday?.status === 'Absent' ? "bg-primary" : "bg-zinc-800"
+                             )}>
+                                {attToday?.status || "Awaiting Entry"}
+                             </Badge>
+                          </div>
+                          <div className="bg-white/5 rounded-2xl p-4 space-y-1">
+                             <p className="text-[8px] font-black uppercase text-muted-foreground">Fee Settlement</p>
+                             <Badge variant="outline" className={cn(
+                               "font-black uppercase text-[9px] px-3 py-1 rounded-lg border-white/10",
+                               payMonth?.status === 'Paid' ? "text-green-500 border-green-500/30" : "text-amber-500 border-amber-500/30"
+                             )}>
+                                {payMonth?.status || "Pending"}
+                             </Badge>
+                          </div>
+                       </div>
+                    </Card>
+                  );
+                })}
+             </div>
           </section>
         )}
 
-        {(isParent || isStudent) && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-             <div className="lg:col-span-2 space-y-12">
-                <section className="space-y-8">
-                  <h2 className="text-2xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                    <Bell className="text-primary" /> Institutional Alerts
-                  </h2>
-                  <div className="space-y-4">
-                    {notifications && notifications.length > 0 ? notifications.map(n => (
-                      <Card key={n.id} className={cn("bg-zinc-950/40 border-white/5 rounded-2xl p-6 border transition-all", !n.isRead && "border-primary/30 bg-primary/5")}>
-                        <div className="flex justify-between items-start mb-2">
-                           <Badge variant="outline" className="text-[8px] font-black uppercase border-primary/20 text-primary">{n.type}</Badge>
-                           <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{format(new Date(n.timestamp), 'MMM d, HH:mm')}</span>
-                        </div>
-                        <h4 className="font-black text-white uppercase italic text-sm mb-1">{n.title}</h4>
-                        <p className="text-xs text-muted-foreground font-medium">{n.body}</p>
-                      </Card>
-                    )) : <div className="py-12 text-center opacity-20 italic text-[10px] font-black uppercase tracking-widest">Registry Quiet</div>}
-                  </div>
-                </section>
-             </div>
-             
-             <div className="space-y-8">
-                <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-primary" /> Quick Stats</h2>
-                <StatCard title="Identity Date" value={profileData?.createdAt ? format(new Date(profileData.createdAt), 'MMM yyyy') : 'N/A'} label="Registry" icon={<Calendar />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
-             </div>
-          </div>
-        )}
+        {/* Notifications & Recent Events */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+           <div className="lg:col-span-2 space-y-12">
+              <section className="space-y-8">
+                <h2 className="text-2xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                  <Bell className="text-primary" /> Institutional Alerts
+                </h2>
+                <div className="space-y-4">
+                  {notifications && notifications.length > 0 ? notifications.map(n => (
+                    <Card key={n.id} className={cn("bg-zinc-950/40 border-white/5 rounded-2xl p-6 border transition-all", !n.isRead && "border-primary/30 bg-primary/5")}>
+                      <div className="flex justify-between items-start mb-2">
+                         <Badge variant="outline" className="text-[8px] font-black uppercase border-primary/20 text-primary">{n.type}</Badge>
+                         <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{format(new Date(n.timestamp), 'MMM d, HH:mm')}</span>
+                      </div>
+                      <h4 className="font-black text-white uppercase italic text-sm mb-1">{n.title}</h4>
+                      <p className="text-xs text-muted-foreground font-medium">{n.body}</p>
+                    </Card>
+                  )) : (
+                    <div className="py-12 text-center bg-white/2 rounded-2xl border-2 border-dashed border-white/5">
+                       <Bell className="text-white/5 mx-auto mb-4" size={48} />
+                       <p className="italic text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-20">Registry Quiet</p>
+                    </div>
+                  )}
+                </div>
+              </section>
+           </div>
+           
+           <div className="space-y-12">
+              <section className="space-y-8">
+                <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-primary" /> Identity Snapshot</h2>
+                <StatCard title="Join Date" value={profileData?.createdAt ? format(new Date(profileData.createdAt), 'MMM yyyy') : 'N/A'} label="Registry Date" icon={<Calendar />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
+              </section>
 
-        <section className="space-y-6">
-          <div className="flex items-center justify-between"><h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Megaphone className="text-primary" /> Broadcasts</h2><Link href="/notices" className="text-[10px] font-black uppercase text-primary hover:underline tracking-widest">Archives</Link></div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {recentNotices?.map(notice => (
-              <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 group backdrop-blur-3xl border border-white/5">
-                <div className="flex justify-between items-start mb-4"><Badge className="bg-primary/10 text-primary text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge><span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{format(new Date(notice.timestamp), 'MMM d, HH:mm')}</span></div>
-                <h3 className="font-black text-white uppercase italic text-lg mb-2">{notice.title}</h3>
-                <p className="text-[11px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
-              </Card>
-            ))}
-          </div>
-        </section>
+              <section className="space-y-6">
+                <div className="flex items-center justify-between"><h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Megaphone className="text-primary" /> Broadcasts</h2><Link href="/notices" className="text-[10px] font-black uppercase text-primary hover:underline tracking-widest">Archives</Link></div>
+                <div className="space-y-4">
+                  {recentNotices?.map(notice => (
+                    <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-2xl p-6 group backdrop-blur-3xl border border-white/5">
+                      <div className="flex justify-between items-start mb-3"><Badge className="bg-primary/10 text-primary text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge><span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">{format(new Date(notice.timestamp), 'MMM d')}</span></div>
+                      <h3 className="font-black text-white uppercase italic text-sm mb-1 line-clamp-1">{notice.title}</h3>
+                      <p className="text-[10px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
+                    </Card>
+                  ))}
+                </div>
+              </section>
+           </div>
+        </div>
       </div>
     </DashboardLayout>
   );
@@ -321,7 +436,7 @@ export default function Dashboard() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2rem] overflow-hidden transition-all duration-300 backdrop-blur-3xl border border-white/5", color)}>
+    <Card className={cn("rounded-[2rem] overflow-hidden transition-all duration-300 backdrop-blur-3xl border border-white/5 hover:scale-[1.02]", color)}>
       <CardContent className="p-6 md:p-8">
         <div className="flex justify-between items-start mb-6"><div className={cn("p-3 rounded-xl bg-white/5", iconColor || "text-white")}>{icon}</div><p className="text-[8px] font-black uppercase tracking-widest opacity-50 italic">{label}</p></div>
         <div className="space-y-1"><p className="text-[9px] font-black uppercase tracking-widest opacity-70 italic">{title}</p><p className="text-3xl font-black italic tracking-tighter leading-none">{value}</p></div>
