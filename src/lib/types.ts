@@ -58,17 +58,18 @@ export interface AuditLog {
 export interface AttendanceRecord {
   id?: string;
   studentId: string;
-  date: string;
+  studentName: string;
+  rollNumber: string;
+  className: string;
+  gender: Gender;
+  date: string; // YYYY-MM-DD
+  month: string; // YYYY-MM
+  year: string; // YYYY
   time: string;
   status: 'Present' | 'Absent' | 'Late';
-}
-
-export interface Notice {
-  id: string;
-  title: string;
-  content: string;
-  date: string;
-  audience: Role[] | 'ALL';
+  markedBy: string;
+  markedByName: string;
+  timestamp: string;
 }
 
 export interface FeeStructure {
@@ -82,11 +83,14 @@ export interface FeePayment {
   id: string;
   studentId: string;
   studentName: string;
+  rollNumber: string;
   className: string;
   month: string; // e.g., "2024-03"
   amountExpected: number;
   amountPaid: number;
   status: 'Paid' | 'Unpaid' | 'Partial';
   datePaid?: string;
+  recordedBy: string;
+  recordedByName: string;
   updatedAt: string;
 }

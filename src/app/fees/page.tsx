@@ -84,13 +84,6 @@ export default function FeesPage() {
   }, [user, userLoading, router]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (profileLoading && !profile) setTimedOut(true);
-    }, 10000);
-    return () => clearTimeout(timer);
-  }, [profileLoading, !!profile]);
-
-  useEffect(() => {
     if (currentPayments) {
       const map: Record<string, Partial<FeePayment>> = {};
       currentPayments.forEach(p => { map[p.studentId] = p; });
@@ -126,7 +119,7 @@ export default function FeesPage() {
   };
 
   const handleBulkSync = () => {
-    if (!db || !isHeadAdmin || !students) return;
+    if (!db || !isHeadAdmin || !students || !profile) return;
     setBulkSaving(true);
     const timestamp = new Date().toISOString();
     const promises = students.map(s => {
@@ -134,9 +127,18 @@ export default function FeesPage() {
       const paymentId = `p_${s.id}_${selectedMonth}`;
       const docRef = doc(db, 'payments', paymentId);
       const payload: FeePayment = {
-        id: paymentId, studentId: s.id, studentName: s.name, className: s.className,
-        month: selectedMonth, amountExpected: BASE_FEE, amountPaid: payment.amountPaid || 0,
-        status: payment.status || 'Unpaid', datePaid: payment.datePaid || format(new Date(), 'yyyy-MM-dd'),
+        id: paymentId, 
+        studentId: s.id, 
+        studentName: s.name, 
+        rollNumber: s.rollNumber,
+        className: s.className,
+        month: selectedMonth, 
+        amountExpected: BASE_FEE, 
+        amountPaid: payment.amountPaid || 0,
+        status: payment.status || 'Unpaid', 
+        datePaid: payment.datePaid || format(new Date(), 'yyyy-MM-dd'),
+        recordedBy: profile.id,
+        recordedByName: profile.name,
         updatedAt: timestamp,
       };
       return setDoc(docRef, payload, { merge: true }).catch(() => {
@@ -147,7 +149,7 @@ export default function FeesPage() {
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Financial Registry Synced", description: "All settlements updated successfully." });
+      toast({ title: "Financial Ledger Synchronized", description: "Permanent records updated with attribution." });
     }).finally(() => setBulkSaving(false));
   };
 
@@ -217,28 +219,13 @@ export default function FeesPage() {
     );
   }
 
-  if (timedOut && !profile) {
-    return (
-      <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center gap-8">
-        <ShieldAlert className="text-primary animate-pulse" size={80} />
-        <div className="space-y-4 max-w-sm">
-          <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Timeout</h2>
-          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest leading-relaxed">The financial registry could not be reached. Verify institutional clearance.</p>
-          <Button onClick={() => setRetryCount(c => c + 1)} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">
-            <RefreshCw className="mr-2" size={16} /> Re-Sync Registry
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <DashboardLayout user={profile as User}>
       <div className="space-y-12 pb-12">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
             <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Financial Ledger</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Institutional Settlement Center (Unit: ₹{BASE_FEE})</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Permanent Institutional Settlement Center</p>
           </div>
           
           <div className="flex flex-wrap gap-4">
@@ -251,25 +238,18 @@ export default function FeesPage() {
             {isHeadAdmin && (
               <Button onClick={handleBulkSync} disabled={bulkSaving} className="bg-primary hover:bg-primary/90 h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-8 shadow-xl shadow-primary/20">
                 {bulkSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" size={16} />}
-                Sync Ledger
+                Synchronize Ledger
               </Button>
             )}
           </div>
         </div>
 
         {isStaff && detailedStats && (
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <StatCard title="Total Collected" value={`₹${detailedStats.global.collected}`} label="Registry Audit" icon={<TrendingUp />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
-              <StatCard title="Total Pending" value={`₹${detailedStats.global.pending}`} label="Registry Audit" icon={<Wallet />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
-              <StatCard title="Total Paid" value={detailedStats.global.paid.toString()} label="Registry Audit" icon={<CheckCircle2 />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
-              <StatCard title="Compliance %" value={`${Math.round((detailedStats.global.paid / (students?.length || 1)) * 100)}%`} label="Registry Audit" icon={<CreditCard />} color="bg-primary text-white" />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <GenderFinancialCard title="Boys Settlement Status" stats={detailedStats.boys} gender="Male" />
-              <GenderFinancialCard title="Girls Settlement Status" stats={detailedStats.girls} gender="Female" />
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <StatCard title="Collected" value={`₹${detailedStats.global.collected}`} label="Total Audit" icon={<TrendingUp />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
+            <StatCard title="Outstanding" value={`₹${detailedStats.global.pending}`} label="Total Audit" icon={<Wallet />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
+            <StatCard title="Settled Units" value={detailedStats.global.paid.toString()} label="Total Audit" icon={<CheckCircle2 />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
+            <StatCard title="Compliance" value={`${Math.round((detailedStats.global.paid / (students?.length || 1)) * 100)}%`} label="Total Audit" icon={<CreditCard />} color="bg-primary text-white" />
           </div>
         )}
 
@@ -287,35 +267,28 @@ export default function FeesPage() {
             
             {isStaff && (
               <div className="flex flex-wrap items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <Filter size={14} className="text-primary" />
-                  <span className="text-[10px] font-black uppercase text-muted-foreground">Demographic:</span>
-                  <Select value={genderFilter} onValueChange={(v: any) => setGenderFilter(v)}>
-                    <SelectTrigger className="w-32 h-10 bg-white/5 border-white/10 rounded-xl text-[10px] font-black uppercase text-white">
-                      <SelectValue placeholder="All" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-white/10 text-white">
-                      <SelectItem value="all">All</SelectItem>
-                      <SelectItem value="Male">Boys</SelectItem>
-                      <SelectItem value="Female">Girls</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                <Select value={genderFilter} onValueChange={(v: any) => setGenderFilter(v)}>
+                  <SelectTrigger className="w-32 h-10 bg-white/5 border-white/10 rounded-xl text-[10px] font-black uppercase text-white">
+                    <SelectValue placeholder="Demographic" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="Male">Boys</SelectItem>
+                    <SelectItem value="Female">Girls</SelectItem>
+                  </SelectContent>
+                </Select>
                 
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase text-muted-foreground">Status:</span>
-                  <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
-                    <SelectTrigger className="w-36 h-10 bg-white/5 border-white/10 rounded-xl text-[10px] font-black uppercase text-white">
-                      <SelectValue placeholder="All" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-white/10 text-white">
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="Paid">Paid</SelectItem>
-                      <SelectItem value="Unpaid">Unpaid</SelectItem>
-                      <SelectItem value="Partial">Partial</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
+                  <SelectTrigger className="w-36 h-10 bg-white/5 border-white/10 rounded-xl text-[10px] font-black uppercase text-white">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="Paid">Paid</SelectItem>
+                    <SelectItem value="Unpaid">Unpaid</SelectItem>
+                    <SelectItem value="Partial">Partial</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             )}
           </div>
@@ -324,16 +297,16 @@ export default function FeesPage() {
             {studentsLoading || paymentsLoading ? (
               <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
             ) : filteredStudents.length > 0 ? (
-              <div className="overflow-x-auto custom-scrollbar">
+              <div className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-white/5">
                     <TableRow className="border-white/5">
-                      <TableHead className="px-10 font-black uppercase text-[10px] tracking-widest text-muted-foreground">Identity</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Settlement</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Balance</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Status</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] tracking-widest text-muted-foreground">Last Modified</TableHead>
-                      {isHeadAdmin && <TableHead className="px-10 text-right font-black uppercase text-[10px] tracking-widest text-muted-foreground">Registry Control</TableHead>}
+                      <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Identity</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount Paid</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Balance</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">History</TableHead>
+                      {isHeadAdmin && <TableHead className="px-10 text-right font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -343,19 +316,19 @@ export default function FeesPage() {
                       const balance = Math.max(0, BASE_FEE - paid);
                       const status = payment.status || 'Unpaid';
                       return (
-                        <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors group">
+                        <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
                           <TableCell className="px-10 py-8">
                             <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
-                            <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{s.className} • {s.rollNumber} • {s.gender}</p>
+                            <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{s.className} • {s.rollNumber}</p>
                           </TableCell>
                           <TableCell>
                             {isHeadAdmin ? (
-                              <div className="relative w-32 group/input">
+                              <div className="relative w-32">
                                 <Input 
                                   type="number" 
                                   value={paid}
                                   onChange={(e) => handleUpdateLocalAmount(s.id, e.target.value)}
-                                  className="h-10 bg-white/5 border-white/10 rounded-xl font-black text-xs text-primary pl-8 group-hover/input:bg-white/10 transition-all"
+                                  className="h-10 bg-white/5 border-white/10 rounded-xl font-black text-xs text-primary pl-8"
                                 />
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-black text-white/30 italic">₹</span>
                               </div>
@@ -365,11 +338,13 @@ export default function FeesPage() {
                           <TableCell>
                             <Badge className={cn(
                               "font-black uppercase text-[9px] tracking-widest px-4 py-1.5 rounded-xl shadow-lg",
-                              status === 'Paid' ? "bg-green-600 shadow-green-600/20" : status === 'Unpaid' ? "bg-primary shadow-primary/20" : "bg-amber-600 shadow-amber-600/20"
+                              status === 'Paid' ? "bg-green-600" : status === 'Unpaid' ? "bg-primary" : "bg-amber-600"
                             )}>{status}</Badge>
                           </TableCell>
                           <TableCell className="text-[9px] font-black uppercase text-muted-foreground opacity-40">
-                            {payment.updatedAt ? format(new Date(payment.updatedAt), 'MMM d, HH:mm') : 'No History'}
+                            {payment.updatedAt ? `Synced: ${format(new Date(payment.updatedAt), 'MMM d')}` : 'No History'}
+                            <br />
+                            {payment.recordedByName ? `By: ${payment.recordedByName}` : ''}
                           </TableCell>
                           {isHeadAdmin && (
                             <TableCell className="px-10 text-right">
@@ -380,10 +355,10 @@ export default function FeesPage() {
                                     size="sm" 
                                     variant={status === st ? 'default' : 'outline'}
                                     className={cn(
-                                      "w-10 h-10 p-0 rounded-xl border-white/10 font-black transition-all",
-                                      status === st && st === 'Paid' && "bg-green-600 text-white shadow-lg",
-                                      status === st && st === 'Unpaid' && "bg-primary text-white shadow-lg",
-                                      status === st && st === 'Partial' && "bg-amber-600 text-white shadow-lg"
+                                      "w-10 h-10 p-0 rounded-xl border-white/10 font-black",
+                                      status === st && st === 'Paid' && "bg-green-600 text-white",
+                                      status === st && st === 'Unpaid' && "bg-primary text-white",
+                                      status === st && st === 'Partial' && "bg-amber-600 text-white"
                                     )}
                                     onClick={() => handleUpdateLocalStatus(s.id, st as any)}
                                   >{st[0]}</Button>
@@ -400,10 +375,7 @@ export default function FeesPage() {
             ) : (
               <div className="py-32 text-center opacity-20 flex flex-col items-center gap-6">
                 <Info size={80} />
-                <div className="space-y-1">
-                  <p className="font-black uppercase tracking-[0.2em]">No Financial Matches</p>
-                  <p className="text-[10px] font-bold uppercase tracking-widest">Verify filters or await ledger synchronization</p>
-                </div>
+                <p className="font-black uppercase tracking-[0.2em]">No financial matches found</p>
               </div>
             )}
           </CardContent>
@@ -415,70 +387,17 @@ export default function FeesPage() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2.5rem] overflow-hidden border-none shadow-2xl transition-all hover:scale-[1.02]", color)}>
+    <Card className={cn("rounded-[2rem] overflow-hidden border-none shadow-2xl transition-all hover:scale-[1.02]", color)}>
       <CardContent className="p-8">
         <div className="flex justify-between items-start mb-6">
-          <div className={cn("p-4 rounded-2xl bg-white/5", iconColor || "text-white")}>
+          <div className={cn("p-4 rounded-xl bg-white/5", iconColor || "text-white")}>
             {icon}
           </div>
           <p className="text-[9px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
         </div>
         <div className="space-y-1">
-          <p className="text-[10px] font-black uppercase tracking-widest opacity-70">{title}</p>
+          <p className="text-[9px] font-black uppercase tracking-widest opacity-70">{title}</p>
           <p className="text-3xl font-black italic tracking-tighter leading-none">{value}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function GenderFinancialCard({ title, stats, gender }: { title: string, stats: any, gender: 'Male' | 'Female' }) {
-  const accentColor = gender === 'Female' ? 'text-pink-500' : 'text-blue-500';
-  const bgColor = gender === 'Female' ? 'bg-pink-500/10 border-pink-500/20' : 'bg-blue-500/10 border-blue-500/20';
-
-  return (
-    <Card className="bg-zinc-950/60 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl border border-white/5">
-      <CardHeader className="p-10 border-b border-white/5 bg-white/2">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-xl font-black text-white italic uppercase tracking-tight flex items-center gap-4">
-            <Activity className={accentColor} size={24} /> 
-            {title}
-          </CardTitle>
-          <Badge variant="outline" className="border-white/10 text-[9px] uppercase font-black px-4 rounded-xl">
-            {stats.total} Scholars
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="p-10 space-y-10">
-        <div className="grid grid-cols-3 gap-6">
-          <div className="space-y-2 text-center">
-            <p className="text-[9px] font-black uppercase text-green-500 tracking-widest">Paid</p>
-            <p className="text-4xl font-black text-white italic">{stats.paid}</p>
-          </div>
-          <div className="space-y-2 text-center border-x border-white/5">
-            <p className="text-[9px] font-black uppercase text-primary tracking-widest">Unpaid</p>
-            <p className="text-4xl font-black text-white italic">{stats.unpaid}</p>
-          </div>
-          <div className="space-y-2 text-center">
-            <p className="text-[9px] font-black uppercase text-amber-500 tracking-widest">Partial</p>
-            <p className="text-4xl font-black text-white italic">{stats.partial}</p>
-          </div>
-        </div>
-
-        <div className="pt-10 border-t border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-6">
-           <div>
-             <p className="text-[10px] font-black uppercase text-muted-foreground tracking-[0.2em] mb-1 italic">Collected Amount</p>
-             <p className="text-3xl font-black text-white italic">₹{stats.collected}</p>
-           </div>
-           <div className="text-right">
-             <p className="text-[10px] font-black uppercase text-muted-foreground tracking-[0.2em] mb-1 italic">Pending Balance</p>
-             <p className="text-3xl font-black text-primary italic">₹{stats.pending}</p>
-           </div>
-        </div>
-
-        <div className="flex items-center justify-between pt-6 border-t border-white/5 opacity-40">
-           <p className="text-[9px] font-black uppercase tracking-widest italic">Institutional Registry Compliance</p>
-           <Badge className={cn("font-black text-[10px] uppercase", bgColor, accentColor)}>{gender}</Badge>
         </div>
       </CardContent>
     </Card>
