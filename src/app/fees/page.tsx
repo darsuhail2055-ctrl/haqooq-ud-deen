@@ -13,14 +13,13 @@ import {
   Loader2, Wallet, Save, TrendingUp, 
   IndianRupee, History, ClipboardList, 
   Calendar, Filter, Search, CheckCircle2, ShieldAlert, PieChart, Users,
-  ArrowRightLeft,
   AlertCircle
 } from 'lucide-react';
-import { collection, doc, writeBatch, query, where, orderBy, limit } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, where, orderBy, limit, startOfMonth, endOfMonth } from 'firebase/firestore';
 import { User, Student, FeeTransaction } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { format } from 'date-fns';
 
 export default function FeesPage() {
   const { user, loading: userLoading } = useUser();
@@ -40,7 +39,6 @@ export default function FeesPage() {
   const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
   const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
 
-  // 1. Load Profile First
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
@@ -56,17 +54,15 @@ export default function FeesPage() {
   useEffect(() => {
     if (profile && !isStaff) {
       setViewMode('history');
-      console.log(`🛡️ [Fees] Parent/Student Handshake: ${profile.id}, Linked: ${profile.studentIds?.length || 0}`);
+      console.log(`🛡️ [Fees] Guardian Handshake Synchronized: ${profile.id}, Registry Count: ${profile.studentIds?.length || 0}`);
     }
   }, [profile, isStaff]);
 
-  // 2. Guarded Students Query
+  // Guarded Students Query
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
-    
-    // For Parent/Student, only query if IDs exist
     if (isParent || isStudent) {
       const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
       if (ids.length === 0) return null;
@@ -77,7 +73,7 @@ export default function FeesPage() {
 
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
 
-  // 3. Guarded History Query (Index Optimized)
+  // Guarded History Query with Index Optimization
   const historyQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const histRef = collection(db, 'feeHistory');
@@ -87,14 +83,13 @@ export default function FeesPage() {
     } else {
       const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
       if (ids.length === 0) return null;
-      // Requires Index: studentId (ASC) + timestamp (DESC)
+      // Index Optimization: studentId (ASC) + timestamp (DESC)
       return query(histRef, where('studentId', 'in', ids), orderBy('timestamp', 'desc'), limit(100));
     }
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(historyQuery);
 
-  // Demographic Logic
   const ledgerMap = useMemo(() => {
     const map: Record<string, { paid: number, transactions: FeeTransaction[] }> = {};
     if (!historyRecords) return map;
@@ -145,12 +140,8 @@ export default function FeesPage() {
       }
     });
 
-    if (!isStaff) {
-      console.log(`🛡️ [Fees] Settlement Sync: Records=${historyRecords?.length}, Paid=₹${s.totalPaid}, Pending=₹${s.totalPending}`);
-    }
-
     return s;
-  }, [students, ledgerMap, historyRecords, isStaff]);
+  }, [students, ledgerMap]);
 
   const filteredHistory = useMemo(() => {
     if (!historyRecords) return [];
@@ -207,10 +198,10 @@ export default function FeesPage() {
         monthId: monthId,
         monthName: monthName,
         createdAt: timestamp,
-        monthStartDate: startOfMonth(selectedDate).toISOString(),
-        monthEndDate: endOfMonth(selectedDate).toISOString(),
-        validFrom: format(startOfMonth(selectedDate), 'dd/MM/yyyy'),
-        validTo: format(endOfMonth(selectedDate), 'dd/MM/yyyy')
+        monthStartDate: now.toISOString(),
+        monthEndDate: now.toISOString(),
+        validFrom: format(now, 'dd/MM/yyyy'),
+        validTo: format(now, 'dd/MM/yyyy')
       };
       batch.set(docRef, transaction);
       batch.update(doc(db, 'students', studentId), { paidFee: (student.paidFee || 0) + additionalAmount });
@@ -218,7 +209,7 @@ export default function FeesPage() {
 
     try {
       await batch.commit();
-      toast({ title: "Ledger Synchronized", description: "Audit trail updated with new financial interaction." });
+      toast({ title: "Ledger Synchronized", description: "Financial registry audit trail updated." });
       setLocalChanges({});
     } catch (e) {
       toast({ variant: "destructive", title: "Sync Failure" });
@@ -256,7 +247,6 @@ export default function FeesPage() {
           </div>
         </div>
 
-        {/* Global Stats Summary for Parents/Students or Ledger for Staff */}
         <div className="animate-in fade-in duration-500 space-y-12">
           {!isStaff ? (
              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -450,11 +440,6 @@ export default function FeesPage() {
                              ? 'No Linked Scholars in Financial Registry' 
                              : 'Audit Registry Empty or Handshake Pending'}
                         </p>
-                        {isParent && (!profile?.studentIds || profile.studentIds.length === 0) && (
-                          <div className="flex items-center justify-center gap-2 text-primary text-[9px] font-black uppercase tracking-widest mt-4">
-                            <AlertCircle size={14} /> Associate scholar roll IDs from the dashboard
-                          </div>
-                        )}
                       </div>
                     </div>
                   )}

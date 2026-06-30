@@ -11,7 +11,7 @@ import { FirestorePermissionError } from '../errors';
 
 /**
  * Hardened hook to subscribe to a single Firestore document.
- * Prevents "Unexpected state (ca9)" by guarding listener lifecycle and reference stability.
+ * Prevents "Unexpected state (ca9)" by strictly guarding listener lifecycle.
  */
 export function useDoc<T = DocumentData>(docRef: DocumentReference<T> | null) {
   const [data, setData] = useState<T | null>(null);
@@ -23,16 +23,13 @@ export function useDoc<T = DocumentData>(docRef: DocumentReference<T> | null) {
     isMounted.current = true;
 
     if (!docRef) {
-      if (process.env.NODE_ENV === 'development') {
-        console.debug('🛡️ [useDoc] Idle: No DocumentReference provided.');
-      }
       setLoading(false);
       setData(null);
       return;
     }
 
     if (process.env.NODE_ENV === 'development') {
-      console.debug(`🛡️ [useDoc] Subscribing: ${docRef.path}`);
+      console.debug(`🛡️ [useDoc] Syncing identity profile: ${docRef.path}`);
     }
 
     setLoading(true);
@@ -55,16 +52,13 @@ export function useDoc<T = DocumentData>(docRef: DocumentReference<T> | null) {
           }));
         }
 
-        console.error(`🛡️ [useDoc] Error at ${docRef.path}:`, err);
+        console.error(`🛡️ [useDoc] Identity Sync Error at ${docRef.path}:`, err);
         setError(err);
         setLoading(false);
       }
     );
 
     return () => {
-      if (process.env.NODE_ENV === 'development') {
-        console.debug(`🛡️ [useDoc] Cleanup: Unsubscribing from ${docRef.path}`);
-      }
       isMounted.current = false;
       if (typeof unsubscribe === 'function') {
         unsubscribe();

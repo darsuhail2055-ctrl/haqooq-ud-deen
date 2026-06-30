@@ -1,7 +1,7 @@
 'use client';
 
-import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
-import { getFirestore, Firestore, initializeFirestore } from 'firebase/firestore';
+import { initializeApp, getApps, FirebaseApp, deleteApp } from 'firebase/app';
+import { getFirestore, Firestore, initializeFirestore, terminate } from 'firebase/firestore';
 import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getMessaging, Messaging } from 'firebase/messaging';
@@ -14,8 +14,8 @@ let cachedAuth: Auth | null = null;
 let cachedStorage: FirebaseStorage | null = null;
 
 /**
- * Initializes Firebase with production services using an idempotent pattern.
- * Specifically hardened against the "Unexpected state (ID: ca9)" assertion failure.
+ * Initializes Firebase with production services using a strictly idempotent pattern.
+ * Specifically hardened against "Unexpected state (ID: ca9)" by guarding the initialization sequence.
  */
 export function initializeFirebase(): { 
   firebaseApp: FirebaseApp | null; 
@@ -35,17 +35,19 @@ export function initializeFirebase(): {
   }
 
   try {
-    if (!cachedApp) {
-      const apps = getApps();
-      cachedApp = apps.length === 0 ? initializeApp(firebaseConfig) : apps[0];
+    const apps = getApps();
+    if (apps.length > 0) {
+      cachedApp = apps[0];
+    } else {
+      cachedApp = initializeApp(firebaseConfig);
     }
 
     if (!cachedFirestore) {
+      // Hardened check: Try to get existing Firestore instance first
       try {
-        // Attempt retrieval of already initialized instance
         cachedFirestore = getFirestore(cachedApp);
       } catch (e) {
-        // Forced connectivity settings for stability in restricted environments
+        // If not initialized, perform one-time configuration
         cachedFirestore = initializeFirestore(cachedApp, {
           experimentalForceLongPolling: true,
         });
@@ -54,6 +56,7 @@ export function initializeFirebase(): {
 
     if (!cachedAuth) {
       cachedAuth = getAuth(cachedApp);
+      // Ensure local persistence for institutional sessions
       setPersistence(cachedAuth, browserLocalPersistence).catch(err => {
         console.warn('🛡️ PERSISTENCE_SYNC_FAILURE:', err.message);
       });

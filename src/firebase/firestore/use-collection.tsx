@@ -11,7 +11,7 @@ import { FirestorePermissionError } from '../errors';
 
 /**
  * Hardened hook to subscribe to a Firestore collection or query.
- * Prevents "Unexpected state (ca9)" by guarding listener lifecycle and query stability.
+ * Prevents "Unexpected state (ca9)" by strictly guarding listener lifecycle.
  */
 export function useCollection<T = DocumentData>(query: Query<T> | null) {
   const [data, setData] = useState<T[] | null>(null);
@@ -23,16 +23,13 @@ export function useCollection<T = DocumentData>(query: Query<T> | null) {
     isMounted.current = true;
     
     if (!query) {
-      if (process.env.NODE_ENV === 'development') {
-        console.debug('🛡️ [useCollection] Idle: No Query provided.');
-      }
       setData(null);
       setLoading(false);
       return;
     }
 
     if (process.env.NODE_ENV === 'development') {
-      console.debug('🛡️ [useCollection] Subscribing to Query snapshot.');
+      console.debug('🛡️ [useCollection] Establishing identity handshake for query.');
     }
 
     setLoading(true);
@@ -61,16 +58,13 @@ export function useCollection<T = DocumentData>(query: Query<T> | null) {
           }));
         }
         
-        console.error('🛡️ [useCollection] Error:', err);
+        console.error('🛡️ [useCollection] Query Handshake Error:', err);
         setError(err);
         setLoading(false);
       }
     );
 
     return () => {
-      if (process.env.NODE_ENV === 'development') {
-        console.debug('🛡️ [useCollection] Cleanup: Unsubscribing from Query.');
-      }
       isMounted.current = false;
       if (typeof unsubscribe === 'function') {
         unsubscribe();

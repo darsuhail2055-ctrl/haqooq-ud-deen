@@ -51,19 +51,20 @@ export default function AttendancePage() {
   useEffect(() => {
     if (profile && !isStaff) {
       setMode('history');
+      console.log(`🛡️ [Attendance] Profile Handshake Verified: ${profile.id}, Registry Count: ${profile.studentIds?.length || 0}`);
     }
   }, [profile, isStaff]);
 
-  // Students Query with Strict Handshake Guard
+  // Students Query with Strict Registry Guard
   const studentsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
-    if (isParent) {
-      if (!profile.studentIds || profile.studentIds.length === 0) return null;
-      return query(studentsRef, where('id', 'in', profile.studentIds));
+    if (isParent || isStudent) {
+      const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
+      if (ids.length === 0) return null;
+      return query(studentsRef, where('id', 'in', ids));
     }
-    if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
     return null;
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
   
@@ -71,7 +72,7 @@ export default function AttendancePage() {
 
   const dateStr = format(date, "yyyy-MM-dd");
   
-  // Attendance Records Query with Strict Handshake Guard & Index Optimization
+  // Attendance Records Query with Index-Aligned Logic
   const recordsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const attRef = collection(db, 'attendance');
@@ -79,14 +80,13 @@ export default function AttendancePage() {
     if (mode === 'marking' && isStaff) {
       return query(attRef, where('date', '==', dateStr));
     } else {
-      // Logic Isolation: Staff get a broad temporal view, Parents get an ID-isolated view
+      // Role-Based Temporal Filtering
       if (isParent || isStudent) {
         const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
         if (ids.length === 0) return null;
-        // Requires Index: studentId (ASC) + date (DESC)
+        // Optimized for Composite Index: studentId (ASC) + date (DESC)
         return query(attRef, where('studentId', 'in', ids), orderBy('date', 'desc'), limit(100));
       } else if (isStaff) {
-        // Staff global audit trail
         return query(attRef, orderBy('date', 'desc'), limit(200));
       }
       return null;
@@ -336,7 +336,10 @@ export default function AttendancePage() {
               </CardHeader>
               <CardContent className="p-0">
                 {loadingRecords ? (
-                  <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
+                  <div className="flex flex-col items-center justify-center py-24 gap-4">
+                    <Loader2 className="animate-spin text-primary" size={40} />
+                    <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Retrieving Temporal Records...</p>
+                  </div>
                 ) : records && records.length > 0 ? (
                   <div className="overflow-x-auto">
                     <Table>
