@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,7 +15,7 @@ import {
   Calendar, Filter, Search, CheckCircle2, ShieldAlert, PieChart, Users,
   AlertCircle
 } from 'lucide-react';
-import { collection, doc, writeBatch, query, where, orderBy, limit, startOfMonth, endOfMonth } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, where, orderBy, limit } from 'firebase/firestore';
 import { User, Student, FeeTransaction } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -25,6 +25,7 @@ export default function FeesPage() {
   const { user, loading: userLoading } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
+  const isMounted = useRef(true);
   
   const [viewMode, setViewMode] = useState<'ledger' | 'history'>('ledger');
   const [bulkSaving, setBulkSaving] = useState(false);
@@ -38,6 +39,11 @@ export default function FeesPage() {
   const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
   const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => { isMounted.current = false; };
+  }, []);
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -58,14 +64,13 @@ export default function FeesPage() {
     }
   }, [profile, isStaff]);
 
-  // Guarded Students Query
   const studentsQuery = useMemoFirebase(() => {
-    if (!db || !profile) return null;
+    if (!db || !profile || !isMounted.current) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
     if (isParent || isStudent) {
       const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
-      if (ids.length === 0) return null;
+      if (ids.length === 0 || ids.includes('')) return null;
       return query(studentsRef, where('id', 'in', ids));
     }
     return null;
@@ -73,17 +78,16 @@ export default function FeesPage() {
 
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
 
-  // Guarded History Query with Index Optimization
   const historyQuery = useMemoFirebase(() => {
-    if (!db || !profile) return null;
+    if (!db || !profile || !isMounted.current) return null;
     const histRef = collection(db, 'feeHistory');
     
     if (isStaff) {
       return query(histRef, orderBy('timestamp', 'desc'), limit(200));
     } else {
       const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
-      if (ids.length === 0) return null;
-      // Index Optimization: studentId (ASC) + timestamp (DESC)
+      if (ids.length === 0 || ids.includes('')) return null;
+      // Index-Optimized Query for Financial Isolation
       return query(histRef, where('studentId', 'in', ids), orderBy('timestamp', 'desc'), limit(100));
     }
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
@@ -214,7 +218,7 @@ export default function FeesPage() {
     } catch (e) {
       toast({ variant: "destructive", title: "Sync Failure" });
     } finally {
-      setBulkSaving(false);
+      if (isMounted.current) setBulkSaving(false);
     }
   };
 

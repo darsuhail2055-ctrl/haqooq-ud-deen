@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +23,7 @@ export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
+  const isMounted = useRef(true);
   
   const [date] = useState(() => new Date());
   const [attendance, setAttendance] = useState<Record<string, string>>({});
@@ -35,6 +36,11 @@ export default function AttendancePage() {
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
   const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => { isMounted.current = false; };
+  }, []);
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -51,18 +57,17 @@ export default function AttendancePage() {
   useEffect(() => {
     if (profile && !isStaff) {
       setMode('history');
-      console.log(`🛡️ [Attendance] Profile Handshake Verified: ${profile.id}, Registry Count: ${profile.studentIds?.length || 0}`);
+      console.log(`🛡️ [Attendance] Profile Handshake Synchronized: ${profile.id}, Registry Count: ${profile.studentIds?.length || 0}`);
     }
   }, [profile, isStaff]);
 
-  // Students Query with Strict Registry Guard
   const studentsQuery = useMemoFirebase(() => {
-    if (!db || !profile) return null;
+    if (!db || !profile || !isMounted.current) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
     if (isParent || isStudent) {
       const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
-      if (ids.length === 0) return null;
+      if (ids.length === 0 || ids.includes('')) return null;
       return query(studentsRef, where('id', 'in', ids));
     }
     return null;
@@ -72,21 +77,20 @@ export default function AttendancePage() {
 
   const dateStr = format(date, "yyyy-MM-dd");
   
-  // Attendance Records Query with Index-Aligned Logic
   const recordsQuery = useMemoFirebase(() => {
-    if (!db || !profile) return null;
+    if (!db || !profile || !isMounted.current) return null;
     const attRef = collection(db, 'attendance');
 
     if (mode === 'marking' && isStaff) {
       return query(attRef, where('date', '==', dateStr));
     } else {
-      // Role-Based Temporal Filtering
       if (isParent || isStudent) {
         const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
-        if (ids.length === 0) return null;
-        // Optimized for Composite Index: studentId (ASC) + date (DESC)
+        if (ids.length === 0 || ids.includes('')) return null;
+        // Index-Optimized Query for Identity Isolation
         return query(attRef, where('studentId', 'in', ids), orderBy('date', 'desc'), limit(100));
       } else if (isStaff) {
+        // High-Clearance Demographic Audit
         return query(attRef, orderBy('date', 'desc'), limit(200));
       }
       return null;
@@ -96,7 +100,7 @@ export default function AttendancePage() {
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
 
   useEffect(() => {
-    if (mode === 'marking' && isStaff && records) {
+    if (mode === 'marking' && isStaff && records && isMounted.current) {
       const map: Record<string, string> = {};
       records.forEach(r => { if (r.studentId) map[r.studentId] = r.status; });
       setAttendance(map);
@@ -175,7 +179,7 @@ export default function AttendancePage() {
 
     Promise.all(promises).then(() => {
       toast({ title: "Registry Synchronized", description: "Temporal presence data permanently recorded." });
-    }).finally(() => setSaving(false));
+    }).finally(() => { if (isMounted.current) setSaving(false); });
   };
 
   const handleDeleteRecord = async (id: string) => {
