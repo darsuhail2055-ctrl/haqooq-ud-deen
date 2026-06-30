@@ -8,9 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
-  ShieldAlert, ShieldCheck, Heart, Activity, RefreshCw, Wallet, 
-  Mail, Calendar, Megaphone, Clock, TrendingUp, Bell, Plus, Link as LinkIcon,
-  User as UserIcon
+  ShieldAlert, ShieldCheck, Activity, RefreshCw, Wallet, 
+  Clock, TrendingUp, Megaphone, Plus, User as UserIcon,
+  CheckCircle2, XCircle, AlertCircle, IndianRupee, CreditCard
 } from 'lucide-react';
 import { collection, query, doc, where, setDoc, getDoc, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, FeePayment, Notice } from '@/lib/types';
@@ -22,21 +22,19 @@ import Link from 'next/link';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { useFCM } from '@/hooks/use-fcm';
 import { UserAvatar } from '@/components/ui/user-avatar';
 
 /**
- * RESTORED Institutional Dashboard Cockpit
+ * AUTHORITATIVE INSTITUTIONAL DASHBOARD
  * 
- * High-clearance oversight for HAQOOQ UD DEEN.
- * Optimized for absolute stability and multi-module visibility.
+ * Comprehensive Card-Based Oversight for HAQOOQ UD DEEN.
+ * Fully restored separate sections for Admin, Teachers, and Parents.
  */
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
-  const { fcmToken } = useFCM();
   
   const [retryCount, setRetryCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -45,7 +43,7 @@ export default function Dashboard() {
   const [linkRollId, setLinkRollId] = useState('');
   const [isLinking, setIsLinking] = useState(false);
   
-  // Temporal data state to prevent hydration collisions
+  // Temporal data state
   const [todayDate, setTodayDate] = useState<string | null>(null);
   const [currentMonth, setCurrentMonth] = useState<string | null>(null);
   
@@ -56,7 +54,6 @@ export default function Dashboard() {
     setCurrentMonth(format(new Date(), 'yyyy-MM'));
   }, []);
 
-  // Auth Identity Handshake
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
@@ -84,7 +81,7 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Registry Query Logic
+  // Registry Queries
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -98,7 +95,7 @@ export default function Dashboard() {
   
   const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
-  // Attendance Handshake
+  // Attendance Queries
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
@@ -112,7 +109,7 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Financial Handshake
+  // Finance Queries
   const financeQuery = useMemoFirebase(() => {
     if (!db || !profileData || !currentMonth) return null;
     const payRef = collection(db, 'payments');
@@ -126,65 +123,51 @@ export default function Dashboard() {
   
   const { data: financeList } = useCollection<FeePayment>(financeQuery);
 
-  // Broadcast Registry
+  // Broadcasts
   const noticesQuery = useMemoFirebase(() => {
     if (!db) return null;
     return query(collection(db, 'notices'), orderBy('timestamp', 'desc'), limit(5));
   }, [db]);
   const { data: recentNotices } = useCollection<Notice>(noticesQuery);
 
-  // Institutional Analytics
+  // Advanced Analytics
   const stats = useMemo(() => {
     const s = {
-      population: registryList?.length || 0,
+      total: registryList?.length || 0,
       boys: registryList?.filter(st => st.gender === 'Male').length || 0,
       girls: registryList?.filter(st => st.gender === 'Female').length || 0,
+      
+      // Overall Attendance
       present: presenceList?.filter(a => a.status === 'Present').length || 0,
       absent: presenceList?.filter(a => a.status === 'Absent').length || 0,
       late: presenceList?.filter(a => a.status === 'Late').length || 0,
+
+      // Boys Attendance
+      boysPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Male').length || 0,
+      boysAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Male').length || 0,
+      boysLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Male').length || 0,
+
+      // Girls Attendance
+      girlsPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Female').length || 0,
+      girlsAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Female').length || 0,
+      girlsLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Female').length || 0,
+
+      // Finance
       collected: financeList?.reduce((acc, p) => acc + (p.amountPaid || 0), 0) || 0,
-      pending: 0,
+      paidCount: financeList?.filter(p => p.status === 'Paid').length || 0,
+      pendingCount: 0,
+      pendingAmount: 0,
       isInitial: !registryList && registryLoading
     };
     
     if (registryList) {
       const totalExpected = (registryList.length) * 100; // BASE_FEE = 100
-      s.pending = Math.max(0, totalExpected - s.collected);
+      s.pendingAmount = Math.max(0, totalExpected - s.collected);
+      s.pendingCount = Math.max(0, registryList.length - s.paidCount);
     }
     
     return s;
   }, [registryList, presenceList, financeList, registryLoading]);
-
-  const performRepair = useCallback(() => {
-    if (!user || !db || isRepairingRef.current) return;
-    isRepairingRef.current = true;
-    setIsSyncing(true);
-    const userRef = doc(db, 'users', user.uid);
-    getDoc(userRef).then((snap) => {
-      if (!snap.exists()) {
-        const isPrimary = user.email?.toLowerCase() === 'darsuhail2055@gmail.com';
-        const now = new Date().toISOString();
-        const repairProfile: User = { 
-          id: user.uid, 
-          name: user.displayName || user.email?.split('@')[0] || 'Member', 
-          email: user.email?.toLowerCase() || '', 
-          role: (isPrimary ? 'PRIMARY_ADMIN' : 'STUDENT') as any, 
-          status: 'Active', 
-          studentIds: [], 
-          createdAt: now, 
-          updatedAt: now 
-        };
-        return setDoc(userRef, repairProfile, { merge: true });
-      }
-    }).then(() => {
-      setRetryCount(prev => prev + 1);
-      setShowTimeoutUI(false);
-      toast({ title: "Registry Handshake Restored" });
-    }).finally(() => {
-      setIsSyncing(false);
-      isRepairingRef.current = false;
-    });
-  }, [user, db, toast]);
 
   const handleLinkStudent = async () => {
     if (!db || !user || !linkRollId || !profileData) return;
@@ -208,7 +191,7 @@ export default function Dashboard() {
       batch.update(parentRef, { studentIds: newStudentIds });
       batch.update(studentRef, { parentId: user.uid });
       await batch.commit();
-      toast({ title: "Enrollment Complete", description: "Identity registry synchronized." });
+      toast({ title: "Enrollment Complete" });
       setLinkRollId('');
       setIsLinkDialogOpen(false);
     } catch (e) {
@@ -227,29 +210,11 @@ export default function Dashboard() {
     );
   }
 
-  if (showTimeoutUI && !profileData) {
-    return (
-      <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 text-center gap-8">
-        <ShieldAlert className="text-primary animate-pulse" size={80} />
-        <div className="space-y-4">
-          <h2 className="text-2xl font-black uppercase text-white tracking-tighter italic">Handshake Delayed</h2>
-          <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest max-w-xs leading-relaxed">
-            Institutional connectivity is limited. Authorize registry repair to continue.
-          </p>
-          <Button onClick={performRepair} disabled={isSyncing} className="bg-primary text-white h-14 w-full rounded-2xl font-black uppercase text-[10px] tracking-widest mt-4">
-            {isSyncing ? <Loader2 className="animate-spin mr-2" /> : <RefreshCw className="mr-2" size={16} />}
-            Authorize Restoration
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <DashboardLayout user={profileData as User}>
-      <div className="space-y-12 pb-24">
+      <div className="space-y-16 pb-32">
         
-        {/* HEADER UNIT */}
+        {/* INSTITUTIONAL HEADER */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-black text-white italic uppercase tracking-tighter leading-none">Institutional Cockpit</h1>
@@ -259,199 +224,186 @@ export default function Dashboard() {
           </div>
           
           {isParent && (
-            <Dialog open={isLinkDialogOpen} onOpenChange={setIsLinkDialogOpen}>
-              <DialogTrigger asChild>
-                <Button className="bg-primary text-white h-14 px-8 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">
-                  <Plus size={18} className="mr-2" /> Link New Scholar
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="bg-zinc-950 border-white/10 rounded-[2rem] text-white">
-                <DialogHeader className="pb-4 border-b border-white/5">
-                  <DialogTitle className="text-xl font-black uppercase italic tracking-tighter">Associate Scholar Identity</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-6 py-8">
-                  <div className="space-y-3">
-                    <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Scholar Roll ID</Label>
-                    <Input 
-                      placeholder="e.g. S-1234" 
-                      className="h-14 bg-white/5 border-white/10 rounded-2xl font-black text-white uppercase text-lg tracking-widest" 
-                      value={linkRollId} 
-                      onChange={(e) => setLinkRollId(e.target.value)} 
-                    />
-                  </div>
-                </div>
-                <DialogFooter className="gap-4">
-                  <Button variant="ghost" onClick={() => setIsLinkDialogOpen(false)} className="font-black uppercase tracking-widest text-[10px] text-white">Abort</Button>
-                  <Button onClick={handleLinkStudent} disabled={isLinking} className="bg-primary text-white h-12 px-8 rounded-xl font-black uppercase tracking-widest text-[10px]">Confirm Link</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <Button onClick={() => setIsLinkDialogOpen(true)} className="bg-primary text-white h-14 px-10 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-2xl shadow-primary/40">
+              <Plus size={18} className="mr-2" /> Associate New scholar
+            </Button>
           )}
         </div>
 
-        {/* GLOBAL STATISTICS MODULE */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in slide-in-from-bottom-4 duration-700">
-          <StatCard 
-            title={isParent ? "Children Enrolled" : "Population Registry"} 
-            value={stats.isInitial ? "..." : stats.population.toString()} 
-            label={isStaff ? `${stats.boys} Boys • ${stats.girls} Girls` : "Linked Identities"} 
-            icon={<Users />} 
-            color="bg-zinc-950 border-white/5" 
-            iconColor="text-primary" 
-          />
-          <StatCard 
-            title="Today's Presence" 
-            value={stats.isInitial ? "..." : `${stats.present}/${stats.population}`} 
-            label={`${stats.absent} Absent • ${stats.late} Late`} 
-            icon={<ShieldCheck />} 
-            color="bg-green-600/10 border-green-600/20" 
-            iconColor="text-green-500" 
-          />
-          <StatCard 
-            title="Collection Ledger" 
-            value={stats.isInitial ? "..." : `₹${stats.collected}`} 
-            label={currentMonth || "Loading..."} 
-            icon={<Wallet />} 
-            color="bg-primary text-white shadow-2xl shadow-primary/20" 
-          />
-          <StatCard 
-            title="Pending Debt" 
-            value={stats.isInitial ? "..." : `₹${stats.pending}`} 
-            label="Registry Balance" 
-            icon={<TrendingUp />} 
-            color="bg-zinc-950 border-white/5" 
-            iconColor="text-primary" 
-          />
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-          {/* MAIN COLUMN MODULES */}
-          <div className="lg:col-span-2 space-y-12">
+        {/* --- ADMIN / STAFF GRANULAR DASHBOARD --- */}
+        {isStaff && (
+          <div className="space-y-16 animate-in fade-in duration-700">
             
-            {/* PARENTAL SCHOLAR NETWORK */}
-            {isParent && registryList && registryList.length > 0 && (
-              <section className="space-y-8 animate-in fade-in duration-1000">
-                 <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><GraduationCap className="text-primary" /> Scholar Network Details</h2>
-                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {registryList.map(scholar => {
-                      const attToday = presenceList?.find(a => a.studentId === scholar.id);
-                      return (
-                        <Card key={scholar.id} className="bg-zinc-950 border-white/5 rounded-[2.5rem] p-8 hover:border-primary/30 transition-all group overflow-hidden border">
-                           <div className="flex items-center gap-6 mb-8">
-                              <UserAvatar src={scholar.avatar} name={scholar.name} role="STUDENT" gender={scholar.gender} size="lg" className="ring-2 ring-primary/20" />
-                              <div>
-                                 <h3 className="text-xl font-black text-white uppercase italic tracking-tighter">{scholar.name}</h3>
-                                 <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">Roll ID: {scholar.rollNumber} • {scholar.className}</p>
-                              </div>
-                           </div>
-                           <div className="grid grid-cols-2 gap-4">
-                              <div className="bg-white/5 rounded-2xl p-4 space-y-1">
-                                 <p className="text-[8px] font-black uppercase text-muted-foreground">Today's Status</p>
-                                 <Badge className={cn(
-                                   "font-black uppercase text-[9px] px-3 py-1 rounded-lg",
-                                   attToday?.status === 'Present' ? "bg-green-600" : attToday?.status === 'Absent' ? "bg-primary" : "bg-zinc-800"
-                                 )}>
-                                    {attToday?.status || "Awaiting Entry"}
-                                 </Badge>
-                              </div>
-                              <div className="bg-white/5 rounded-2xl p-4 space-y-1">
-                                 <p className="text-[8px] font-black uppercase text-muted-foreground">Registry Access</p>
-                                 <Link href="/attendance" className="text-[9px] font-black text-primary uppercase hover:underline">View History</Link>
-                              </div>
-                           </div>
-                        </Card>
-                      );
-                    })}
-                 </div>
-              </section>
-            )}
-
-            {isParent && !registryLoading && (!registryList || registryList.length === 0) && (
-              <div className="flex flex-col items-center justify-center py-20 text-center gap-6 bg-zinc-950 border-2 border-dashed border-white/5 rounded-[3rem]">
-                 <ShieldAlert className="text-white/5" size={80} />
-                 <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-30 italic">No scholars associated with this registry.</p>
-                 <Button onClick={() => setIsLinkDialogOpen(true)} variant="outline" className="h-12 rounded-xl px-8 font-black uppercase text-[10px] border-white/10 text-white">Enroll Scholar</Button>
-              </div>
-            )}
-
-            {/* STAFF ANALYTICS MODULE */}
-            {isStaff && (
-              <section className="space-y-8 animate-in fade-in duration-1000">
-                 <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-primary" /> Institutional Presence Monitoring</h2>
-                 <Card className="bg-zinc-950 border-white/5 rounded-[2.5rem] p-10 overflow-hidden relative border shadow-2xl">
-                    <div className="absolute top-0 right-0 p-10 opacity-5">
-                       <ShieldCheck size={200} />
-                    </div>
-                    <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-10">
-                       <div className="space-y-2">
-                          <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Presence Ratio</p>
-                          <p className="text-4xl font-black text-green-500 italic">{stats.isInitial ? "..." : `${Math.round((stats.present / (stats.population || 1)) * 100 || 0)}%`}</p>
-                       </div>
-                       <div className="space-y-2">
-                          <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Absence Rate</p>
-                          <p className="text-4xl font-black text-primary italic">{stats.isInitial ? "..." : `${Math.round((stats.absent / (stats.population || 1)) * 100 || 0)}%`}</p>
-                       </div>
-                       <div className="space-y-2">
-                          <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Reporting Status</p>
-                          <Badge className="bg-primary/20 text-primary border-none font-black uppercase text-[10px] px-4 py-2 rounded-xl">Real-Time Sync</Badge>
-                       </div>
-                    </div>
-                 </Card>
-              </section>
-            )}
-          </div>
-
-          {/* SIDE COLUMN MODULES */}
-          <div className="space-y-12">
-            
-            {/* BROADCAST MODULE */}
-            <section className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-black text-white uppercase italic tracking-tight flex items-center gap-3">
-                  <Megaphone className="text-primary" size={20} /> Broadcasts
-                </h2>
-                <Link href="/notices" className="text-[9px] font-black uppercase text-primary tracking-widest hover:underline">View All</Link>
-              </div>
-              <div className="space-y-4">
-                {recentNotices && recentNotices.length > 0 ? (
-                  recentNotices.map(notice => (
-                    <Card key={notice.id} className="bg-zinc-950 border-white/5 rounded-2xl p-6 hover:border-primary/20 transition-all group backdrop-blur-3xl border">
-                      <div className="flex justify-between items-start mb-3">
-                        <Badge className="bg-primary/10 text-primary text-[8px] uppercase font-black px-3 py-1 rounded-xl">System Alert</Badge>
-                        <span className="text-[8px] font-black text-muted-foreground uppercase opacity-40">{format(new Date(notice.timestamp), 'MMM d')}</span>
-                      </div>
-                      <h3 className="font-black text-white uppercase italic text-sm mb-1 line-clamp-1">{notice.title}</h3>
-                      <p className="text-[10px] text-muted-foreground font-medium line-clamp-2 leading-relaxed">{notice.content}</p>
-                    </Card>
-                  ))
-                ) : (
-                  <div className="p-10 text-center border border-dashed border-white/5 rounded-2xl">
-                     <p className="text-[9px] font-black uppercase text-muted-foreground opacity-20">No active broadcasts</p>
-                  </div>
-                )}
+            {/* 👥 REGISTRY SUMMARY */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Users className="text-primary" /> Registry Summary</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Total Students" value={stats.total.toString()} label="Institutional Population" icon={<Users />} color="bg-zinc-950" iconColor="text-primary" />
+                <StatCard title="Total Boys" value={stats.boys.toString()} label="Male Registry" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-blue-500" />
+                <StatCard title="Total Girls" value={stats.girls.toString()} label="Female Registry" icon={<UserIcon />} color="bg-zinc-950" iconColor="text-pink-500" />
               </div>
             </section>
 
-            {/* SESSION SNAPSHOT MODULE */}
-            <section className="space-y-6">
-               <h2 className="text-lg font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Clock size={20} className="text-primary" /> Session Snapshot</h2>
-               <div className="bg-white/2 border border-white/10 rounded-[2rem] p-6 space-y-4 backdrop-blur-3xl">
-                  <div className="flex justify-between items-center pb-4 border-b border-white/5">
-                     <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Authorized Registry</p>
-                     <p className="text-[10px] font-black text-white uppercase">{profileData?.name}</p>
-                  </div>
-                  <div className="flex justify-between items-center pb-4 border-b border-white/5">
-                     <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Identity Clearance</p>
-                     <Badge className="bg-primary/20 text-primary text-[8px] font-black uppercase rounded-lg border-none">{profileData?.role?.replace('_', ' ')}</Badge>
-                  </div>
-                  <div className="flex justify-between items-center">
-                     <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Enrollment Date</p>
-                     <p className="text-[10px] font-black text-white uppercase">{profileData?.createdAt ? format(new Date(profileData.createdAt), 'MMM yyyy') : 'N/A'}</p>
-                  </div>
-               </div>
+            {/* 📅 OVERALL ATTENDANCE */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><ShieldCheck className="text-primary" /> Overall Presence Summary</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Overall Present" value={stats.present.toString()} label="Verified Presence" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Overall Absent" value={stats.absent.toString()} label="Missing Identity" icon={<XCircle />} color="bg-zinc-950" iconColor="text-primary" />
+                <StatCard title="Overall Late" value={stats.late.toString()} label="Temporal Delay" icon={<Clock />} color="bg-zinc-950" iconColor="text-amber-500" />
+              </div>
+            </section>
+
+            {/* 👦 BOYS ATTENDANCE (SEPARATE SECTION) */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-blue-500" /> Boys Presence Monitoring</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Boys Present" value={stats.boysPresent.toString()} label="Male Presence" icon={<CheckCircle2 />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
+                <StatCard title="Boys Absent" value={stats.boysAbsent.toString()} label="Male Absentee" icon={<XCircle />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
+                <StatCard title="Boys Late" value={stats.boysLate.toString()} label="Male Latecomers" icon={<Clock />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
+              </div>
+            </section>
+
+            {/* 👧 GIRLS ATTENDANCE (SEPARATE SECTION) */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-pink-500" /> Girls Presence Monitoring</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <StatCard title="Girls Present" value={stats.girlsPresent.toString()} label="Female Presence" icon={<CheckCircle2 />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
+                <StatCard title="Girls Absent" value={stats.girlsAbsent.toString()} label="Female Absentee" icon={<XCircle />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
+                <StatCard title="Girls Late" value={stats.girlsLate.toString()} label="Female Latecomers" icon={<Clock />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
+              </div>
+            </section>
+
+            {/* 💰 FEE SUMMARY */}
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Financial Settlement Registry</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <StatCard title="Total Collected" value={`₹${stats.collected}`} label="Institutional Revenue" icon={<Wallet />} color="bg-primary text-white" iconColor="text-white" />
+                <StatCard title="Total Pending Fee" value={`₹${stats.pendingAmount}`} label="Awaiting Settlement" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
+                <StatCard title="Paid Students" value={stats.paidCount.toString()} label="Settled Registry" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Pending Students" value={stats.pendingCount.toString()} label="Active Debtors" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+              </div>
+            </section>
+
+          </div>
+        )}
+
+        {/* --- PARENT DASHBOARD --- */}
+        {isParent && (
+          <div className="space-y-16 animate-in fade-in duration-700">
+            <section className="space-y-8">
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><GraduationCap className="text-primary" /> Scholar Network Details</h2>
+              {registryList && registryList.length > 0 ? (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  {registryList.map(scholar => {
+                    const attToday = presenceList?.find(a => a.studentId === scholar.id);
+                    const feeStatus = financeList?.find(p => p.studentId === scholar.id);
+                    return (
+                      <Card key={scholar.id} className="bg-zinc-950 border-white/5 rounded-[3rem] p-10 hover:border-primary/30 transition-all border shadow-2xl relative overflow-hidden group">
+                        <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:opacity-10 transition-opacity">
+                          <GraduationCap size={150} />
+                        </div>
+                        <div className="flex flex-col sm:flex-row items-center gap-8 mb-10">
+                          <UserAvatar src={scholar.avatar} name={scholar.name} role="STUDENT" gender={scholar.gender} size="lg" className="ring-4 ring-primary/20" />
+                          <div className="text-center sm:text-left">
+                            <h3 className="text-2xl font-black text-white uppercase italic tracking-tighter">{scholar.name}</h3>
+                            <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40 mt-1">Roll: {scholar.rollNumber} • {scholar.className}</p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-6 relative z-10">
+                          <div className="bg-white/5 rounded-3xl p-6 border border-white/5">
+                            <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Presence Status</p>
+                            <Badge className={cn(
+                              "font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg",
+                              attToday?.status === 'Present' ? "bg-green-600 shadow-green-600/20" : attToday?.status === 'Absent' ? "bg-primary shadow-primary/20" : "bg-zinc-800"
+                            )}>
+                              {attToday?.status || "Awaiting Data"}
+                            </Badge>
+                          </div>
+                          <div className="bg-white/5 rounded-3xl p-6 border border-white/5">
+                            <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Settlement Status</p>
+                            <Badge className={cn(
+                              "font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg",
+                              feeStatus?.status === 'Paid' ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20"
+                            )}>
+                              {feeStatus?.status || "Unpaid Registry"}
+                            </Badge>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-32 bg-zinc-950/40 rounded-[3rem] border-2 border-dashed border-white/5 gap-6 text-center">
+                  <ShieldAlert className="text-white/5" size={100} />
+                  <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">No scholars associated with this registry.</p>
+                  <Button onClick={() => setIsLinkDialogOpen(true)} variant="outline" className="rounded-xl border-white/10 text-white font-black uppercase text-[10px] h-12 px-8">Enroll Scholar</Button>
+                </div>
+              )}
             </section>
           </div>
+        )}
+
+        {/* 📢 BROADCASTS SECTION */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+          <div className="lg:col-span-2 space-y-8">
+            <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Megaphone className="text-primary" /> Institutional Broadcasts</h2>
+            <div className="space-y-4">
+              {recentNotices && recentNotices.length > 0 ? (
+                recentNotices.map(notice => (
+                  <Card key={notice.id} className="bg-zinc-950/60 border-white/5 rounded-3xl p-8 hover:border-primary/20 transition-all border shadow-xl backdrop-blur-3xl">
+                    <div className="flex justify-between items-start mb-4">
+                      <Badge className="bg-primary/10 text-primary text-[8px] uppercase font-black px-3 py-1 rounded-xl">System Alert</Badge>
+                      <span className="text-[8px] font-black text-muted-foreground uppercase opacity-40 italic">{format(new Date(notice.timestamp), 'MMM d, yyyy')}</span>
+                    </div>
+                    <h3 className="font-black text-white uppercase italic text-sm mb-2">{notice.title}</h3>
+                    <p className="text-[10px] text-muted-foreground font-medium leading-relaxed">{notice.content}</p>
+                  </Card>
+                ))
+              ) : <div className="p-20 text-center text-white/10 uppercase font-black text-[10px]">No active broadcasts</div>}
+            </div>
+          </div>
+          <div className="space-y-8">
+             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><RefreshCw className="text-primary" /> Session Snapshot</h2>
+             <Card className="bg-white/2 border border-white/10 rounded-[2.5rem] p-8 space-y-6 backdrop-blur-3xl shadow-2xl">
+                <div className="flex justify-between items-center pb-4 border-b border-white/5">
+                   <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Identity Registry</p>
+                   <p className="text-[10px] font-black text-white uppercase">{profileData?.name}</p>
+                </div>
+                <div className="flex justify-between items-center pb-4 border-b border-white/5">
+                   <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Clearance</p>
+                   <Badge className="bg-primary/20 text-primary text-[8px] font-black uppercase border-none px-3 py-1 rounded-lg italic">{profileData?.role?.replace('_', ' ')}</Badge>
+                </div>
+                <div className="flex justify-between items-center">
+                   <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Enrollment</p>
+                   <p className="text-[10px] font-black text-white uppercase">{profileData?.createdAt ? format(new Date(profileData.createdAt), 'MMM yyyy') : 'N/A'}</p>
+                </div>
+             </Card>
+          </div>
         </div>
+
+        {/* LINK SCHOLAR DIALOG */}
+        <Dialog open={isLinkDialogOpen} onOpenChange={setIsLinkDialogOpen}>
+          <DialogContent className="bg-zinc-950 border-white/10 rounded-[3rem] text-white p-10">
+            <DialogHeader className="pb-6 border-b border-white/5">
+              <DialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Associate Scholar Identity</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-6 py-10">
+              <div className="space-y-3">
+                <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Scholar Roll ID</Label>
+                <Input placeholder="e.g. S-1234" className="h-16 bg-white/5 border-white/10 rounded-2xl font-black text-white uppercase text-xl tracking-widest text-center" value={linkRollId} onChange={(e) => setLinkRollId(e.target.value)} />
+              </div>
+            </div>
+            <DialogFooter className="gap-4">
+              <Button variant="ghost" onClick={() => setIsLinkDialogOpen(false)} className="font-black uppercase tracking-widest text-[10px] text-white h-14 rounded-2xl">Abort</Button>
+              <Button onClick={handleLinkStudent} disabled={isLinking} className="bg-primary text-white h-14 px-12 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">
+                {isLinking ? <Loader2 className="animate-spin" /> : "Confirm Linkage"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
       </div>
     </DashboardLayout>
   );
@@ -459,10 +411,10 @@ export default function Dashboard() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2rem] overflow-hidden transition-all duration-300 backdrop-blur-3xl border hover:scale-[1.02] shadow-xl", color)}>
+    <Card className={cn("rounded-[2.5rem] overflow-hidden transition-all duration-300 backdrop-blur-3xl border border-white/5 hover:scale-[1.02] shadow-2xl relative group", color)}>
       <CardContent className="p-8">
-        <div className="flex justify-between items-start mb-6">
-          <div className={cn("p-3 rounded-2xl bg-white/5", iconColor || "text-white")}>{icon}</div>
+        <div className="flex justify-between items-start mb-8">
+          <div className={cn("p-4 rounded-2xl bg-white/5 group-hover:scale-110 transition-transform", iconColor || "text-white")}>{icon}</div>
           <p className="text-[8px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
         </div>
         <div className="space-y-1">
