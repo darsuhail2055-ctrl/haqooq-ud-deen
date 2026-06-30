@@ -25,43 +25,71 @@ export function useFCM() {
       try {
         const supported = await isSupported();
         if (!supported) {
-          console.warn('Push notifications are not supported in this browser environment.');
+          if (process.env.NODE_ENV === 'development') {
+            console.warn('🛡️ FCM: Push notifications are not supported in this browser environment.');
+          }
           return;
         }
 
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
           try {
-            // Use a public VAPID key placeholder - user should replace with their own from Firebase Console
-            // Ensure public/firebase-messaging-sw.js exists to avoid 404 errors
+            /**
+             * VAPID Key Handshake Logic
+             * 
+             * We retrieve the key from NEXT_PUBLIC_FIREBASE_VAPID_KEY.
+             * If the key is missing or remains a dummy placeholder, we abort the getToken call
+             * to prevent the "Invalid applicationServerKey" browser exception.
+             */
+            const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+            
+            const isPlaceholder = !vapidKey || 
+                                 vapidKey === '' || 
+                                 vapidKey.startsWith('placeholder') || 
+                                 vapidKey.includes('-9-9-9');
+
+            if (isPlaceholder) {
+              if (process.env.NODE_ENV === 'development') {
+                console.info('🛡️ FCM: Valid VAPID key not detected. Set NEXT_PUBLIC_FIREBASE_VAPID_KEY in your console to enable real-time device alerts.');
+              }
+              return;
+            }
+
             const token = await getToken(messaging, {
-              vapidKey: 'BIsH5u7NlO8PZf-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9' 
+              vapidKey: vapidKey 
             });
             
             if (token) {
               setFcmToken(token);
               const userRef = doc(db, 'users', user.uid);
-              await updateDoc(userRef, { fcmToken: token });
+              // Synchronize the device token with the institutional registry
+              updateDoc(userRef, { fcmToken: token }).catch(err => {
+                console.error('🛡️ FCM: Registry synchronization failure:', err);
+              });
             }
           } catch (tokenErr: any) {
-            if (tokenErr.code === 'messaging/failed-service-worker-registration') {
-              console.error('FCM: Service Worker registration failed. Ensure public/firebase-messaging-sw.js exists.');
+            // Specifically intercept InvalidAccessError for the VAPID key
+            if (tokenErr.name === 'InvalidAccessError') {
+              console.error('🛡️ FCM: Handshake failed due to an invalid VAPID key format.');
+            } else if (tokenErr.code === 'messaging/failed-service-worker-registration') {
+              console.error('🛡️ FCM: Service Worker handshake failed. Verify public/firebase-messaging-sw.js deployment.');
             } else {
-              console.error('FCM: Token retrieval failed:', tokenErr);
+              console.error('🛡️ FCM: Token retrieval error:', tokenErr);
             }
           }
         }
       } catch (error) {
-        console.error('FCM Permission/Registration Error:', error);
+        console.error('🛡️ FCM: Institutional permission handshake error:', error);
       }
     };
 
     requestPermission();
 
+    // Foreground message listener
     const unsubscribe = onMessage(messaging, (payload) => {
       toast({
         title: payload.notification?.title || 'Institutional Alert',
-        description: payload.notification?.body || '',
+        description: payload.notification?.body || 'New registry event detected.',
       });
     });
 
