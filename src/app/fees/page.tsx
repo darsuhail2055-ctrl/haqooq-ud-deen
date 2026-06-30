@@ -80,7 +80,7 @@ export default function FeesPage() {
     if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
     if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
     
-    return query(q, limit(500));
+    return query(q, limit(1000));
   }, [db, !!profile, isStudent, isParent, user?.uid, filterPeriod, filterType]);
 
   const { data: currentPayments, loading: paymentsLoading } = useCollection<FeePayment>(paymentsQuery);
@@ -129,33 +129,48 @@ export default function FeesPage() {
   const handleBulkSync = () => {
     if (!db || !isHeadAdmin || !students || !profile) return;
     setBulkSaving(true);
+    
     const now = new Date();
-    const timestamp = now.toISOString();
+    const isoString = now.toISOString();
     const timePaid = format(now, "HH:mm");
-    const datePaid = format(filterPeriod, "yyyy-MM-dd");
-    const monthPaid = format(filterPeriod, "yyyy-MM");
-    const yearPaid = format(filterPeriod, "yyyy");
+    const datePaidStr = format(now, "yyyy-MM-dd"); // Actual current date for new payments
+    const monthPaidStr = format(filterPeriod, "yyyy-MM"); // Month being paid for
+    const yearPaidStr = format(filterPeriod, "yyyy");
 
     const promises = students.map(s => {
-      const payment = localPayments[s.id] || {};
-      const paymentId = `p_${s.id}_${monthPaid}_${datePaid}`;
+      const existing = currentPayments?.find(p => p.studentId === s.id);
+      const local = localPayments[s.id] || {};
+      
+      // Skip if no local changes and record already exists
+      if (existing && existing.amountPaid === local.amountPaid && existing.status === local.status) {
+        return Promise.resolve();
+      }
+
+      // Skip if nothing marked and no existing record
+      if (!existing && !local.amountPaid && !local.status) {
+        return Promise.resolve();
+      }
+
+      const paymentId = existing?.id || `p_${s.id}_${monthPaidStr}`;
       const docRef = doc(db, 'payments', paymentId);
+      
       const payload: FeePayment = {
         id: paymentId, 
         studentId: s.id, 
         studentName: s.name, 
         rollNumber: s.rollNumber,
         className: s.className,
-        month: monthPaid, 
-        year: yearPaid,
+        month: monthPaidStr, 
+        year: yearPaidStr,
         amountExpected: BASE_FEE, 
-        amountPaid: payment.amountPaid || 0,
-        status: payment.status || 'Unpaid', 
-        datePaid: payment.datePaid || datePaid,
-        timePaid: payment.timePaid || timePaid,
+        amountPaid: local.amountPaid || 0,
+        status: local.status || 'Unpaid', 
+        datePaid: existing?.datePaid || datePaidStr,
+        timePaid: existing?.timePaid || timePaid,
         recordedBy: profile.id,
         recordedByName: profile.name,
-        updatedAt: timestamp,
+        createdAt: existing?.createdAt || isoString,
+        updatedAt: isoString,
       };
       
       return setDoc(docRef, payload, { merge: true }).catch(async () => {
@@ -357,7 +372,7 @@ export default function FeesPage() {
                       <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount Paid</TableHead>
                       <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Balance</TableHead>
                       <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">History</TableHead>
+                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Registry History</TableHead>
                       {isHeadAdmin && <TableHead className="px-10 text-right font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
                     </TableRow>
                   </TableHeader>
@@ -395,7 +410,13 @@ export default function FeesPage() {
                           </TableCell>
                           <TableCell className="text-[9px] font-black uppercase text-muted-foreground opacity-40">
                             <div className="flex flex-col gap-1">
-                               <span className="flex items-center gap-1"><Clock size={10} /> {payment.updatedAt ? format(new Date(payment.updatedAt), 'MMM d, HH:mm') : 'No Sync'}</span>
+                               <span className="flex items-center gap-1">
+                                 <Clock size={10} /> 
+                                 {payment.createdAt ? format(new Date(payment.createdAt), 'MMM d, HH:mm') : 'No Sync'}
+                               </span>
+                               {payment.updatedAt && payment.updatedAt !== payment.createdAt && (
+                                 <span className="text-[8px] italic text-amber-500">Updated: {format(new Date(payment.updatedAt), 'MMM d, HH:mm')}</span>
+                               )}
                                <span>By: {payment.recordedByName || 'System'}</span>
                             </div>
                           </TableCell>
@@ -409,9 +430,9 @@ export default function FeesPage() {
                                     variant={status === st ? 'default' : 'outline'}
                                     className={cn(
                                       "w-10 h-10 p-0 rounded-xl border-white/10 font-black",
-                                      status === st && st === 'Paid' && "bg-green-600 text-white",
-                                      status === st && st === 'Unpaid' && "bg-primary text-white",
-                                      status === st && st === 'Partial' && "bg-amber-600 text-white"
+                                      status === st && st === 'Paid' && "bg-green-600 text-white shadow-lg shadow-green-600/20",
+                                      status === st && st === 'Unpaid' && "bg-primary text-white shadow-lg shadow-primary/20",
+                                      status === st && st === 'Partial' && "bg-amber-600 text-white shadow-lg shadow-amber-600/20"
                                     )}
                                     onClick={() => handleUpdateLocalStatus(s.id, st as any)}
                                   >{st[0]}</Button>
@@ -440,7 +461,7 @@ export default function FeesPage() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2rem] overflow-hidden border-none shadow-2xl transition-all hover:scale-[1.02]", color)}>
+    <Card className={cn("rounded-[2rem] overflow-hidden border-none shadow-2xl transition-all hover:scale-[1.02] backdrop-blur-3xl", color)}>
       <div className="p-8">
         <div className="flex justify-between items-start mb-6">
           <div className={cn("p-4 rounded-xl bg-white/5", iconColor || "text-white")}>

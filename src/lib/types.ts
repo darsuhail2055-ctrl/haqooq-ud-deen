@@ -95,7 +95,7 @@ export interface FeePayment {
   rollNumber: string;
   className: string;
   month: string; // e.g., "2024-03"
-  year?: string; // YYYY
+  year: string; // YYYY
   amountExpected: number;
   amountPaid: number;
   status: 'Paid' | 'Unpaid' | 'Partial';
@@ -103,9 +103,8 @@ export interface FeePayment {
   timePaid: string; // HH:mm
   recordedBy: string;
   recordedByName: string;
+  createdAt: string; // ISO String (Permanent)
   updatedAt: string; // ISO String
-  createdAt?: string;
-  dueDate?: string;
 }
 
 export interface Notice {
