@@ -13,9 +13,26 @@
         "status": { "type": "string", "enum": ["Active", "Inactive"], "default": "Active" },
         "avatar": { "type": "string" },
         "gender": { "type": "string", "enum": ["Male", "Female"] },
-        "studentIds": { "type": "array", "items": { "type": "string" } }
+        "studentIds": { "type": "array", "items": { "type": "string" } },
+        "fcmToken": { "type": "string", "description": "Device token for push notifications" }
       },
       "required": ["id", "name", "email", "role"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "System and push notification records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["ATTENDANCE", "FEE", "NOTICE", "SYSTEM"] },
+        "studentId": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "isRead": { "type": "boolean", "default": false }
+      },
+      "required": ["recipientId", "title", "body", "type", "timestamp"]
     },
     "Student": {
       "title": "Student",
@@ -32,22 +49,6 @@
         "gender": { "type": "string", "enum": ["Male", "Female"] }
       },
       "required": ["id", "name", "rollNumber", "className", "section", "gender"]
-    },
-    "FeePayment": {
-      "title": "Fee Payment",
-      "description": "Financial record for monthly student fees.",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "studentId": { "type": "string" },
-        "studentName": { "type": "string" },
-        "month": { "type": "string" },
-        "amountExpected": { "type": "number" },
-        "amountPaid": { "type": "number" },
-        "status": { "type": "string", "enum": ["Paid", "Unpaid", "Partial"] },
-        "datePaid": { "type": "string" }
-      },
-      "required": ["studentId", "month", "status"]
     }
   },
   "auth": {
@@ -62,21 +63,13 @@
       "schema": "Student",
       "description": "Student data."
     },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Push notification history."
+    },
     "/attendance/{recordId}": {
       "schema": "AttendanceRecord",
       "description": "Attendance history."
-    },
-    "/notices/{noticeId}": {
-      "schema": "Notice",
-      "description": "Notice board."
-    },
-    "/fees/{feeId}": {
-      "schema": "FeeStructure",
-      "description": "Class-wise fee definitions."
-    },
-    "/payments/{paymentId}": {
-      "schema": "FeePayment",
-      "description": "Student fee payment records."
     }
   }
 }
