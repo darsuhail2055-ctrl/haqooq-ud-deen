@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Filter, ShieldAlert, Edit2, X, Save } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Filter, ShieldAlert, Edit2, X, Save, Layers } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
@@ -30,7 +30,7 @@ export default function AttendancePage() {
   
   const [date, setDate] = useState<Date>(new Date());
   const [historyPeriod, setHistoryPeriod] = useState<Date>(new Date());
-  const [historyFilterType, setHistoryFilterType] = useState<'day' | 'month' | 'year'>('month');
+  const [historyFilterType, setHistoryFilterType] = useState<'day' | 'month' | 'year' | 'all'>('month');
   
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -87,9 +87,10 @@ export default function AttendancePage() {
         q = query(q, where('date', '==', format(historyPeriod, "yyyy-MM-dd")));
       } else if (historyFilterType === 'month') {
         q = query(q, where('month', '==', format(historyPeriod, "yyyy-MM")));
-      } else {
+      } else if (historyFilterType === 'year') {
         q = query(q, where('year', '==', format(historyPeriod, "yyyy")));
       }
+      // If historyFilterType is 'all', we skip temporal where clauses
 
       q = query(q, orderBy('date', 'desc'));
       
@@ -133,7 +134,7 @@ export default function AttendancePage() {
       const rollMatch = (r.rollNumber || '').toLowerCase().includes(historySearch.toLowerCase());
       const matchesSearch = nameMatch || rollMatch;
       const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
-      const matchesGender = historyGenderFilter === 'ALL' || r.gender === historyGenderFilter;
+      const matchesGender = historyGenderFilter === 'ALL' || (r.gender || 'Male') === historyGenderFilter;
       return matchesSearch && matchesStatus && matchesGender;
     });
   }, [records, historySearch, statusFilter, historyGenderFilter]);
@@ -236,7 +237,7 @@ export default function AttendancePage() {
       setHistoryPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1));
     } else if (historyFilterType === 'month') {
       setHistoryPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1));
-    } else {
+    } else if (historyFilterType === 'year') {
       setHistoryPeriod(prev => direction === 'prev' ? subYears(prev, 1) : addYears(prev, 1));
     }
   };
@@ -308,33 +309,47 @@ export default function AttendancePage() {
                 className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
                 onClick={() => setHistoryFilterType('year')}
               >Year</Button>
+              <Button 
+                variant={historyFilterType === 'all' ? 'default' : 'ghost'} 
+                className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
+                onClick={() => setHistoryFilterType('all')}
+              >All</Button>
             </div>
 
             <div className="flex-1 flex items-center justify-center gap-4">
-              <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustHistoryPeriod('prev')}>
-                <ChevronLeft size={24} />
-              </Button>
-              
-              {historyFilterType === 'day' ? (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="ghost" className="h-12 px-8 font-black uppercase text-[11px] text-white tracking-widest">
-                      {format(historyPeriod, "MMMM d, yyyy")}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0 bg-black border-white/10">
-                    <Calendar mode="single" selected={historyPeriod} onSelect={(d) => d && setHistoryPeriod(d)} />
-                  </PopoverContent>
-                </Popover>
-              ) : (
-                <span className="text-[11px] font-black uppercase text-white tracking-widest">
-                  {historyFilterType === 'month' ? format(historyPeriod, "MMMM yyyy") : format(historyPeriod, "yyyy")}
+              {historyFilterType !== 'all' && (
+                <>
+                  <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustHistoryPeriod('prev')}>
+                    <ChevronLeft size={24} />
+                  </Button>
+                  
+                  {historyFilterType === 'day' ? (
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="ghost" className="h-12 px-8 font-black uppercase text-[11px] text-white tracking-widest">
+                          {format(historyPeriod, "MMMM d, yyyy")}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 bg-black border-white/10">
+                        <Calendar mode="single" selected={historyPeriod} onSelect={(d) => d && setHistoryPeriod(d)} />
+                      </PopoverContent>
+                    </Popover>
+                  ) : (
+                    <span className="text-[11px] font-black uppercase text-white tracking-widest">
+                      {historyFilterType === 'month' ? format(historyPeriod, "MMMM yyyy") : format(historyPeriod, "yyyy")}
+                    </span>
+                  )}
+
+                  <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustHistoryPeriod('next')}>
+                    <ChevronRight size={24} />
+                  </Button>
+                </>
+              )}
+              {historyFilterType === 'all' && (
+                <span className="text-[11px] font-black uppercase text-primary tracking-widest italic flex items-center gap-2">
+                  <Layers size={14} /> Universal Presence Ledger (Recent 1000)
                 </span>
               )}
-
-              <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustHistoryPeriod('next')}>
-                <ChevronRight size={24} />
-              </Button>
             </div>
           </div>
         )}
@@ -461,31 +476,32 @@ export default function AttendancePage() {
 
             <div className="flex flex-col md:flex-row gap-6 items-end justify-between bg-zinc-950/60 p-8 border border-white/5 rounded-[2.5rem] shadow-2xl backdrop-blur-3xl">
               <div className="flex-1 w-full space-y-4">
-                <p className="text-[9px] font-black uppercase text-primary tracking-widest italic">Temporal Identity Search</p>
-                <div className="relative">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-                  <Input 
-                    placeholder="Search ledger by name or roll..." 
-                    className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-sm" 
-                    value={historySearch}
-                    onChange={(e) => setHistorySearch(e.target.value)}
-                  />
+                <p className="text-[9px] font-black uppercase text-primary tracking-widest italic">Identity Search & Demographic Filter</p>
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+                    <Input 
+                      placeholder="Search ledger by name or roll..." 
+                      className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-sm" 
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="w-full sm:w-48">
+                    <Select value={historyGenderFilter} onValueChange={(v: any) => setHistoryGenderFilter(v)}>
+                      <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-[10px] uppercase">
+                        <SelectValue placeholder="All Genders" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                        <SelectItem value="ALL">All Genders</SelectItem>
+                        <SelectItem value="Male">Boys Only</SelectItem>
+                        <SelectItem value="Female">Girls Only</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </div>
-              <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
-                <div className="w-full sm:w-48 space-y-4">
-                  <p className="text-[9px] font-black uppercase text-primary tracking-widest italic">Demographic</p>
-                  <Select value={historyGenderFilter} onValueChange={(v: any) => setHistoryGenderFilter(v)}>
-                    <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-[10px] uppercase">
-                      <SelectValue placeholder="All Genders" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-white/10 text-white">
-                      <SelectItem value="ALL">All Genders</SelectItem>
-                      <SelectItem value="Male">Boys Only</SelectItem>
-                      <SelectItem value="Female">Girls Only</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="w-full md:w-auto">
                 <div className="w-full sm:w-48 space-y-4">
                   <p className="text-[9px] font-black uppercase text-primary tracking-widest italic">Status Oversight</p>
                   <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
@@ -656,3 +672,4 @@ export default function AttendancePage() {
     </DashboardLayout>
   );
 }
+
