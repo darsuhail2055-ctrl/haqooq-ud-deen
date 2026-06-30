@@ -198,8 +198,6 @@ export default function FeesPage() {
         monthId: monthId,
         monthName: monthName,
         createdAt: timestamp,
-        monthStartDate: now.toISOString(),
-        monthEndDate: now.toISOString(),
         validFrom: format(now, 'dd/MM/yyyy'),
         validTo: format(now, 'dd/MM/yyyy')
       };

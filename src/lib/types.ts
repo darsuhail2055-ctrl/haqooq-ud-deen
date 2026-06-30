@@ -20,6 +20,8 @@ export interface User {
   updatedAt?: string;
   totalFee?: number;
   paidFee?: number;
+  className?: string | null;
+  rollNumber?: string | null;
 }
 
 export interface Student {
@@ -29,7 +31,7 @@ export interface Student {
   rollNumber: string;
   className: string;
   section: string;
-  parentId?: string;
+  parentId?: string | null;
   avatar?: string;
   gender: Gender;
   totalFee?: number;
@@ -90,8 +92,8 @@ export interface FeeTransaction {
   paymentMethod?: string;
   monthId: string; 
   monthName: string; 
-  monthStartDate: string;
-  monthEndDate: string;
+  monthStartDate?: string;
+  monthEndDate?: string;
   validFrom: string;
   validTo: string;
   createdAt: string;

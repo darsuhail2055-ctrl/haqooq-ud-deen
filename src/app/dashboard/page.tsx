@@ -55,7 +55,6 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Registry Query
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -65,9 +64,8 @@ export default function Dashboard() {
     return null;
   }, [db, !!profileData, isStaff, isParent, isStudent, user?.uid, profileData?.studentIds]);
   
-  const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
+  const { data: registryList } = useCollection<Student>(registryQuery);
 
-  // Presence Query
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
@@ -79,7 +77,6 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Financial Query
   const monthlyFeesQuery = useMemoFirebase(() => {
     if (!db || !profileData || !activeMonthId) return null;
     const feeRef = collection(db, 'feeHistory');
