@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   Loader2, Wallet, Save, TrendingUp, 
   IndianRupee, History, ClipboardList, 
-  ArrowUpRight, Calendar, Filter, Trash2, Search, CheckCircle2
+  ArrowUpRight, Calendar, Filter, Trash2, Search, CheckCircle2, ShieldAlert
 } from 'lucide-react';
 import { collection, doc, writeBatch, query, where, orderBy, limit, deleteDoc } from 'firebase/firestore';
 import { User, Student, FeeTransaction } from '@/lib/types';
@@ -73,6 +73,10 @@ export default function FeesPage() {
     if (!db || !profile) return null;
     const histRef = collection(db, 'feeHistory');
     
+    // Logic Hardening: Strictly block non-staff queries if no linked scholars detected
+    if (isParent && (!profile.studentIds || profile.studentIds.length === 0)) return null;
+    if (isStudent && !user?.uid) return null;
+
     let q = query(histRef, orderBy('timestamp', 'desc'));
     if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
     if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
@@ -82,6 +86,13 @@ export default function FeesPage() {
   }, [db, profile?.id, profile?.role, profile?.studentIds, isStaff, isParent, isStudent, user?.uid]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(monthlyHistoryQuery);
+
+  // Debug Query Payload
+  useEffect(() => {
+    if (!historyLoading && historyRecords) {
+      console.log(`🛡️ [Financial Audit] History Items Synced: ${historyRecords.length}`);
+    }
+  }, [historyLoading, historyRecords]);
 
   // Optimized Grouped Data for Ledger
   const ledgerMap = useMemo(() => {
@@ -216,6 +227,7 @@ export default function FeesPage() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black gap-6">
         <Loader2 className="animate-spin text-primary" size={64} />
+        <p className="text-[10px] font-black uppercase tracking-widest animate-pulse">Establishing Financial Ledger...</p>
       </div>
     );
   }
@@ -380,69 +392,80 @@ export default function FeesPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader className="bg-white/5">
-                      <TableRow className="border-white/5">
-                        <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Validity Period</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount (₹)</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Status</TableHead>
-                        {isHeadAdmin && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredHistory.map((tx) => (
-                        <TableRow key={tx.id} className="border-white/5 hover:bg-white/2 transition-colors">
-                          <TableCell className="px-10 py-8">
-                            <p className="font-black text-white uppercase italic text-sm">{tx.date}</p>
-                            <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">{tx.time}</p>
-                          </TableCell>
-                          <TableCell>
-                            <p className="font-black text-primary uppercase text-[10px] mb-1">{tx.monthName}</p>
-                          </TableCell>
-                          <TableCell>
-                            <p className="font-black text-white uppercase italic text-sm">{tx.studentName}</p>
-                          </TableCell>
-                          <TableCell>
-                             <div className="flex items-center gap-3">
-                                <ArrowUpRight className="text-green-500" size={16} />
-                                <p className="font-black text-white text-lg">₹{tx.amountPaid}</p>
-                             </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                             <Badge className={cn("font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none", tx.status === 'Settled' ? "bg-green-600" : tx.status === 'Partial' ? "bg-amber-600" : "bg-primary")}>{tx.status}</Badge>
-                          </TableCell>
-                          {isHeadAdmin && (
-                            <TableCell className="px-10 text-right">
-                               <AlertDialog>
-                                  <AlertDialogTrigger asChild>
-                                     <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary rounded-xl h-10 w-10">
-                                        <Trash2 size={16} />
-                                     </Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
-                                     <AlertDialogHeader>
-                                        <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Transaction?</AlertDialogTitle>
-                                        <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Irreversible action. Remove this financial record from the permanent audit trail?</AlertDialogDescription>
-                                     </AlertDialogHeader>
-                                     <AlertDialogFooter>
-                                        <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
-                                        <AlertDialogAction onClick={() => handleDeleteHistory(tx.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
-                                     </AlertDialogFooter>
-                                  </AlertDialogContent>
-                               </AlertDialog>
-                            </TableCell>
-                          )}
+                {historyLoading ? (
+                  <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
+                ) : historyRecords && historyRecords.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader className="bg-white/5">
+                        <TableRow className="border-white/5">
+                          <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Validity Period</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount (₹)</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Status</TableHead>
+                          {isHeadAdmin && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
                         </TableRow>
-                      ))}
-                      {!filteredHistory.length && (
-                        <TableRow><TableCell colSpan={isHeadAdmin ? 6 : 5} className="py-24 text-center opacity-20 font-black uppercase text-[10px]">Registry Empty</TableCell></TableRow>
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredHistory.map((tx) => (
+                          <TableRow key={tx.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                            <TableCell className="px-10 py-8">
+                              <p className="font-black text-white uppercase italic text-sm">{tx.date}</p>
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">{tx.time}</p>
+                            </TableCell>
+                            <TableCell>
+                              <p className="font-black text-primary uppercase text-[10px] mb-1">{tx.monthName}</p>
+                            </TableCell>
+                            <TableCell>
+                              <p className="font-black text-white uppercase italic text-sm">{tx.studentName}</p>
+                            </TableCell>
+                            <TableCell>
+                               <div className="flex items-center gap-3">
+                                  <ArrowUpRight className="text-green-500" size={16} />
+                                  <p className="font-black text-white text-lg">₹{tx.amountPaid}</p>
+                               </div>
+                            </TableCell>
+                            <TableCell className="text-center">
+                               <Badge className={cn("font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none", tx.status === 'Settled' ? "bg-green-600" : tx.status === 'Partial' ? "bg-amber-600" : "bg-primary")}>{tx.status}</Badge>
+                            </TableCell>
+                            {isHeadAdmin && (
+                              <TableCell className="px-10 text-right">
+                                 <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                       <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary rounded-xl h-10 w-10">
+                                          <Trash2 size={16} />
+                                       </Button>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
+                                       <AlertDialogHeader>
+                                          <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Transaction?</AlertDialogTitle>
+                                          <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Irreversible action. Remove this financial record from the permanent audit trail?</AlertDialogDescription>
+                                       </AlertDialogHeader>
+                                       <AlertDialogFooter>
+                                          <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
+                                          <AlertDialogAction onClick={() => handleDeleteHistory(tx.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
+                                       </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                 </AlertDialog>
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ) : (
+                  <div className="py-32 flex flex-col items-center justify-center text-center px-6 gap-6">
+                    <ShieldAlert className="text-white/5" size={80} />
+                    <div className="space-y-2">
+                       <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Registry Empty or Filtering Restricted</p>
+                       {(isParent && (!profile?.studentIds || profile.studentIds.length === 0)) && (
+                         <p className="text-[9px] font-bold uppercase text-primary animate-pulse">Identity not associated with any scholars.</p>
+                       )}
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2, Calendar as CalendarIcon, Filter } from 'lucide-react';
+import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2, Calendar as CalendarIcon, Filter, ShieldAlert } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -62,7 +62,7 @@ export default function AttendancePage() {
     if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
     if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
     return null;
-  }, [db, !!profile, isStaff, isParent, isStudent, user?.uid]);
+  }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
   
   const { data: students, loading: loadingStudents } = useCollection<Student>(studentsQuery);
 
@@ -72,9 +72,18 @@ export default function AttendancePage() {
     if (!db || !profile) return null;
     const attRef = collection(db, 'attendance');
     
+    // Debug institutional handshake
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`🛡️ [Handshake] ID: ${profile.id}, Role: ${role}, Linked: ${profile.studentIds?.length || 0}`);
+    }
+
     if (mode === 'marking' && isStaff) {
       return query(attRef, where('date', '==', dateStr));
     } else {
+      // Logic Hardening: Strictly block non-staff queries if no linked scholars detected
+      if (isParent && (!profile.studentIds || profile.studentIds.length === 0)) return null;
+      if (isStudent && !user?.uid) return null;
+
       let q = query(attRef, orderBy('date', 'desc'));
       if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
       if (isStudent && user?.uid) q = query(q, where('studentId', '==', user?.uid));
@@ -84,9 +93,16 @@ export default function AttendancePage() {
       if (!isStaff && !isParent && !isStudent) return null;
       return query(q, limit(100));
     }
-  }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, historyDateFilter]);
+  }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, historyDateFilter, profile?.studentIds]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
+
+  // Debug Query Payload
+  useEffect(() => {
+    if (!loadingRecords && records) {
+      console.log(`🛡️ [Presence Ledger] Items Synced: ${records.length}`);
+    }
+  }, [loadingRecords, records]);
 
   useEffect(() => {
     if (mode === 'marking' && isStaff && records) {
@@ -218,7 +234,7 @@ export default function AttendancePage() {
                   <TabsTrigger value="girls" className="rounded-2xl px-8 font-black uppercase text-[10px]">Girls</TabsTrigger>
                 </TabsList>
               </Tabs>
-              <div className="relative w-full max-w-md">
+              <div className="relative w-full max-md">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                 <Input placeholder="Filter by name or roll..." className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-xs" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
               </div>
@@ -340,7 +356,7 @@ export default function AttendancePage() {
               <CardContent className="p-0">
                 {loadingRecords ? (
                   <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
-                ) : (
+                ) : records && records.length > 0 ? (
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader className="bg-white/5">
@@ -391,15 +407,18 @@ export default function AttendancePage() {
                             )}
                           </TableRow>
                         ))}
-                        {!filteredHistory.length && (
-                          <TableRow>
-                            <TableCell colSpan={isAdmin ? 4 : 3} className="py-24 text-center opacity-20">
-                              <p className="text-[10px] font-black uppercase italic">Registry Empty</p>
-                            </TableCell>
-                          </TableRow>
-                        )}
                       </TableBody>
                     </Table>
+                  </div>
+                ) : (
+                  <div className="py-32 flex flex-col items-center justify-center text-center px-6 gap-6">
+                    <ShieldAlert className="text-white/5" size={80} />
+                    <div className="space-y-2">
+                       <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Registry Empty or Filtering Restricted</p>
+                       {(isParent && (!profile?.studentIds || profile.studentIds.length === 0)) && (
+                         <p className="text-[9px] font-bold uppercase text-primary animate-pulse">Identity not associated with any scholars.</p>
+                       )}
+                    </div>
                   </div>
                 )}
               </CardContent>
