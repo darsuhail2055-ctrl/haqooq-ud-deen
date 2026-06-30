@@ -13,8 +13,8 @@ import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2, Cal
 import { Input } from '@/components/ui/input';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit, updateDoc } from 'firebase/firestore';
-import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
+import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit, updateDoc, writeBatch } from 'firebase/firestore';
+import { Student, AttendanceRecord, User as UserType, NotificationRecord } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
@@ -135,19 +135,21 @@ export default function AttendancePage() {
     setAttendance(prev => ({ ...prev, [studentId]: status }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!db || !isStaff || !profile) return;
     setSaving(true);
     
     const now = new Date();
-    const promises = Object.entries(attendance).map(([studentId, status]) => {
+    const batch = writeBatch(db);
+
+    Object.entries(attendance).forEach(([studentId, status]) => {
       const student = students?.find(s => s.id === studentId);
-      if (!student) return Promise.resolve();
+      if (!student) return;
 
       const docId = `${dateStr}_${studentId}`;
       const docRef = doc(db, 'attendance', docId);
       
-      const data: AttendanceRecord = {
+      const attData: AttendanceRecord = {
         id: docId,
         studentId: studentId,
         studentName: student.name,
@@ -165,12 +167,34 @@ export default function AttendancePage() {
         createdAt: now.toISOString(),
       };
       
-      return setDoc(docRef, data, { merge: true });
+      batch.set(docRef, attData, { merge: true });
+
+      // Create Parent Notification for Absent or Late
+      if ((status === 'Absent' || status === 'Late') && student.parentId) {
+        const notifId = `notif_${Date.now()}_${studentId}`;
+        const notifRef = doc(db, 'notifications', notifId);
+        const notifData: NotificationRecord = {
+          id: notifId,
+          recipientId: student.parentId,
+          title: `Scholar Alert: ${status}`,
+          body: `${student.name} has been marked ${status} for today's session (${dateStr}).`,
+          type: 'ATTENDANCE',
+          studentId: studentId,
+          timestamp: now.toISOString(),
+          isRead: false
+        };
+        batch.set(notifRef, notifData);
+      }
     });
 
-    Promise.all(promises).then(() => {
-      toast({ title: "Registry Synchronized" });
-    }).finally(() => { if (isMounted.current) setSaving(false); });
+    try {
+      await batch.commit();
+      toast({ title: "Registry Synchronized", description: "Parents have been alerted via push handshake." });
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'Sync Failure' });
+    } finally {
+      if (isMounted.current) setSaving(false);
+    }
   };
 
   const handleUpdateRecord = async () => {

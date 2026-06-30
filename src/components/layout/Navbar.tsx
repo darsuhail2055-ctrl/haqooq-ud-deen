@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -12,12 +13,14 @@ import {
   ShieldAlert,
   ClipboardCheck,
   CreditCard,
-  Code2
+  Code2,
+  Bell
 } from 'lucide-react';
-import { Role } from '@/lib/types';
-import { useAuth } from '@/firebase';
+import { Role, NotificationRecord } from '@/lib/types';
+import { useAuth, useFirestore, useCollection, useUser, useMemoFirebase } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { Logo } from '../brand/Logo';
+import { collection, query, where } from 'firebase/firestore';
 import {
   Sidebar,
   SidebarContent,
@@ -43,14 +46,24 @@ const navItems: NavItem[] = [
   { label: 'Attendance', href: '/attendance', icon: <ClipboardCheck size={18} />, roles: ['ALL'] },
   { label: 'Fees & Ledger', href: '/fees', icon: <CreditCard size={18} />, roles: ['ALL'] },
   { label: 'Broadcasts', href: '/notices', icon: <Megaphone size={18} />, roles: ['ALL'] },
+  { label: 'Alerts', href: '/notifications', icon: <Bell size={18} />, roles: ['ALL'] },
   { label: 'Security Center', href: '/admins', icon: <ShieldAlert size={18} />, roles: ['PRIMARY_ADMIN'] },
 ];
 
 export function AppSidebar({ role }: { role: Role }) {
   const pathname = usePathname();
   const auth = useAuth();
+  const db = useFirestore();
+  const { user } = useUser();
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
+
+  const notifQuery = useMemoFirebase(() => {
+    if (!db || !user?.uid) return null;
+    return query(collection(db, 'notifications'), where('recipientId', '==', user.uid), where('isRead', '==', false));
+  }, [db, user?.uid]);
+  const { data: unreadNotifs } = useCollection<NotificationRecord>(notifQuery);
+  const unreadCount = unreadNotifs?.length || 0;
 
   const handleLogout = async () => {
     if (auth) {
@@ -78,7 +91,7 @@ export function AppSidebar({ role }: { role: Role }) {
                 isActive={pathname === item.href}
                 tooltip={item.label}
                 className={cn(
-                  'h-14 rounded-2xl transition-all font-black uppercase tracking-widest text-[10px] px-6',
+                  'h-14 rounded-2xl transition-all font-black uppercase tracking-widest text-[10px] px-6 relative',
                   pathname === item.href
                     ? 'bg-primary text-white shadow-2xl shadow-primary/40'
                     : 'text-muted-foreground hover:bg-white/5 hover:text-white'
@@ -93,6 +106,11 @@ export function AppSidebar({ role }: { role: Role }) {
                     {item.icon}
                   </div>
                   <span>{item.label}</span>
+                  {item.href === '/notifications' && unreadCount > 0 && (
+                    <span className="absolute right-4 w-5 h-5 bg-primary text-white text-[8px] flex items-center justify-center rounded-full font-black animate-pulse">
+                      {unreadCount}
+                    </span>
+                  )}
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -127,7 +145,16 @@ export function AppSidebar({ role }: { role: Role }) {
 export function MobileNav({ role }: { role: Role }) {
   const pathname = usePathname();
   const auth = useAuth();
+  const db = useFirestore();
+  const { user } = useUser();
   const router = useRouter();
+
+  const notifQuery = useMemoFirebase(() => {
+    if (!db || !user?.uid) return null;
+    return query(collection(db, 'notifications'), where('recipientId', '==', user.uid), where('isRead', '==', false));
+  }, [db, user?.uid]);
+  const { data: unreadNotifs } = useCollection<NotificationRecord>(notifQuery);
+  const unreadCount = unreadNotifs?.length || 0;
 
   const handleLogout = async () => {
     if (auth) {
@@ -143,7 +170,7 @@ export function MobileNav({ role }: { role: Role }) {
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-black/90 backdrop-blur-3xl border-t border-white/5 flex justify-around md:hidden z-50 h-24 pb-safe px-4 shadow-2xl">
       {filteredItems.map((item) => (
-        <Link key={item.href} href={item.href} className="flex flex-col items-center justify-center gap-1.5 px-4">
+        <Link key={item.href} href={item.href} className="flex flex-col items-center justify-center gap-1.5 px-4 relative">
           <div
             className={cn(
               'p-2.5 rounded-2xl transition-all duration-300',
@@ -162,6 +189,11 @@ export function MobileNav({ role }: { role: Role }) {
           >
             {item.label.split(' ')[0]}
           </span>
+          {item.href === '/notifications' && unreadCount > 0 && (
+            <span className="absolute top-2 right-2 w-4 h-4 bg-primary text-white text-[7px] flex items-center justify-center rounded-full font-black">
+              {unreadCount}
+            </span>
+          )}
         </Link>
       ))}
       <button onClick={handleLogout} className="flex flex-col items-center justify-center gap-1.5 px-4">
