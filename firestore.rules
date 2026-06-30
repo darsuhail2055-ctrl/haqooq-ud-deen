@@ -72,10 +72,12 @@ service cloud.firestore {
     match /attendance/{recordId} {
       allow read: if isSignedIn() && (
         isStaff() || 
-        (resource != null && (isOwner(resource.data.studentId) || isParentOf(resource.data.studentId)))
+        (resource != null && (request.auth.uid == resource.data.studentId || isParentOf(resource.data.studentId)))
       );
       allow list: if isSignedIn();
-      allow write: if isStaff();
+      // Only staff can mark/edit, but only Admin can delete history
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
     }
 
     match /notices/{noticeId} {
@@ -91,7 +93,7 @@ service cloud.firestore {
     match /payments/{paymentId} {
       allow read: if isSignedIn() && (
         isStaff() || 
-        (resource != null && (isOwner(resource.data.studentId) || isParentOf(resource.data.studentId)))
+        (resource != null && (request.auth.uid == resource.data.studentId || isParentOf(resource.data.studentId)))
       );
       allow list: if isSignedIn() && (isStaff() || getUserData().role == 'PARENT' || getUserData().role == 'STUDENT');
       allow write: if isAdmin();

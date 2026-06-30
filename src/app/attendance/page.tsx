@@ -3,49 +3,42 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, useAuth } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, RefreshCw, CheckCircle2, LogOut, Users, Search, History, Trash2 } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
-import { format } from 'date-fns';
+import { format, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { collection, doc, setDoc, query, where, deleteDoc, orderBy } from 'firebase/firestore';
 import { Student, AttendanceRecord, User } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { signOut } from 'firebase/auth';
-import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
-  const auth = useAuth();
   const db = useFirestore();
-  const router = useRouter();
   const { toast } = useToast();
+  
   const [date, setDate] = useState<Date>(new Date());
+  const [historyMonth, setHistoryMonth] = useState<Date>(new Date());
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [retry, setRetry] = useState(0);
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [mode, setMode] = useState<'marking' | 'history'>('marking');
 
-  useEffect(() => {
-    if (!userLoading && !user) router.push('/');
-  }, [user, userLoading, router]);
-
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
-  }, [db, user?.uid, retry]);
+  }, [db, user?.uid]);
   const { data: profile, loading: profileLoading } = useDoc<User>(profileRef);
 
   const role = profile?.role;
@@ -66,10 +59,10 @@ export default function AttendancePage() {
   const { data: students, loading: loadingStudents } = useCollection<Student>(studentsQuery);
 
   const dateStr = format(date, "yyyy-MM-dd");
-  const monthStr = format(date, "yyyy-MM");
+  const historyMonthStr = format(historyMonth, "yyyy-MM");
   
   const recordsQuery = useMemoFirebase(() => {
-    if (!db || !profile || !dateStr) return null;
+    if (!db || !profile) return null;
     const attRef = collection(db, 'attendance');
     
     if (mode === 'marking') {
@@ -79,14 +72,13 @@ export default function AttendancePage() {
       if (isStudent && user?.uid) return query(q, where('studentId', '==', user?.uid));
       return null;
     } else {
-      // History Mode: Monthly view
-      const q = query(attRef, where('month', '==', monthStr), orderBy('date', 'desc'));
+      const q = query(attRef, where('month', '==', historyMonthStr), orderBy('date', 'desc'));
       if (isStaff) return q;
       if (isParent && profile.studentIds?.length) return query(q, where('studentId', 'in', profile.studentIds));
       if (isStudent && user?.uid) return query(q, where('studentId', '==', user?.uid));
       return null;
     }
-  }, [db, !!profile, dateStr, monthStr, isStaff, isParent, isStudent, user?.uid, mode]);
+  }, [db, !!profile, dateStr, historyMonthStr, isStaff, isParent, isStudent, user?.uid, mode]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
 
@@ -112,12 +104,27 @@ export default function AttendancePage() {
     });
   }, [students, activeTab, searchTerm]);
 
+  const historyStats = useMemo(() => {
+    if (!records) return { present: 0, absent: 0, late: 0, total: 0, rate: 0 };
+    const stats = records.reduce((acc, r) => {
+      acc.total++;
+      if (r.status === 'Present') acc.present++;
+      else if (r.status === 'Absent') acc.absent++;
+      else if (r.status === 'Late') acc.late++;
+      return acc;
+    }, { present: 0, absent: 0, late: 0, total: 0 });
+    
+    const rate = stats.total > 0 ? Math.round(((stats.present + stats.late) / stats.total) * 100) : 0;
+    return { ...stats, rate };
+  }, [records]);
+
   const handleSave = () => {
     if (!db || !isStaff || !profile) return;
     setSaving(true);
     const time = format(new Date(), "HH:mm");
     const timestamp = new Date().toISOString();
-    const year = format(date, "yyyy");
+    const monthStr = format(date, "yyyy-MM");
+    const yearStr = format(date, "yyyy");
 
     const promises = Object.entries(attendance).map(([studentId, status]) => {
       const student = students?.find(s => s.id === studentId);
@@ -133,7 +140,7 @@ export default function AttendancePage() {
         gender: student.gender,
         date: dateStr,
         month: monthStr,
-        year: year,
+        year: yearStr,
         time,
         status: status as any,
         markedBy: profile.id,
@@ -192,17 +199,29 @@ export default function AttendancePage() {
             >
               <History size={16} className="mr-2" /> History
             </Button>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" className="w-[240px] justify-start h-12 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] text-white">
-                  <CalendarIcon className="mr-2 h-4 w-4 text-primary" />
-                  {format(date, mode === 'history' ? "MMMM yyyy" : "PPP")}
+            {mode === 'marking' ? (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-[240px] justify-start h-12 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] text-white">
+                    <CalendarIcon className="mr-2 h-4 w-4 text-primary" />
+                    {format(date, "PPP")}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0 bg-black border-white/10 shadow-2xl">
+                  <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus className="bg-black text-white" />
+                </PopoverContent>
+              </Popover>
+            ) : (
+              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-2xl px-2 h-12">
+                <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryMonth(subMonths(historyMonth, 1))}>
+                  <ChevronLeft size={20} />
                 </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0 bg-black border-white/10 shadow-2xl">
-                <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus className="bg-black text-white" />
-              </PopoverContent>
-            </Popover>
+                <span className="text-[10px] font-black uppercase text-white px-4">{format(historyMonth, "MMMM yyyy")}</span>
+                <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryMonth(addMonths(historyMonth, 1))}>
+                  <ChevronRight size={20} />
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -236,6 +255,7 @@ export default function AttendancePage() {
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
                   <PieChart size={24} className="text-primary" /> Daily Presence Entry
                 </CardTitle>
+                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Permanent registry synchronization for {dateStr}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingStudents ? (
@@ -305,86 +325,107 @@ export default function AttendancePage() {
             </Card>
           </Tabs>
         ) : (
-          <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
-            <CardHeader className="p-8 border-b border-white/5 bg-white/2">
-              <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
-                <History size={24} className="text-primary" /> Monthly Presence Logs
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {loadingRecords ? (
-                <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader className="bg-white/5">
-                      <TableRow className="border-white/5">
-                        <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Date</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
-                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Attribution</TableHead>
-                        {isAdmin && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {records?.map((r) => (
-                        <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors">
-                          <TableCell className="px-8 py-6">
-                            <p className="font-black text-white uppercase italic text-sm">{r.date}</p>
-                            <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{r.time}</p>
-                          </TableCell>
-                          <TableCell>
-                            <p className="font-black text-white uppercase italic text-sm">{r.studentName}</p>
-                            <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className}</p>
-                          </TableCell>
-                          <TableCell>
-                            <Badge className={cn(
-                              "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl shadow-lg",
-                              r.status === 'Present' && "bg-green-600 shadow-green-600/20",
-                              r.status === 'Absent' && "bg-primary shadow-primary/20",
-                              r.status === 'Late' && "bg-amber-600 shadow-amber-600/20"
-                            )}>{r.status}</Badge>
-                          </TableCell>
-                          <TableCell className="text-[9px] font-black uppercase text-muted-foreground opacity-60">
-                            {r.markedByName}
-                          </TableCell>
-                          {isAdmin && (
-                            <TableCell className="px-8 text-right">
-                              <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl">
-                                    <Trash2 size={16} />
-                                  </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle className="text-xl font-black uppercase italic tracking-tighter">Purge Record?</AlertDialogTitle>
-                                    <AlertDialogDescription className="text-muted-foreground font-bold">Irreversible registry removal.</AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter>
-                                    <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl font-black uppercase text-[10px]">Abort</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => r.id && handleDeleteRecord(r.id)} className="bg-primary text-white rounded-xl font-black uppercase text-[10px]">Confirm Purge</AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
+          <div className="space-y-8">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Present Rate</p>
+                <p className="text-3xl font-black text-green-500 italic">{historyStats.rate}%</p>
+              </Card>
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Total Present</p>
+                <p className="text-3xl font-black text-white italic">{historyStats.present}</p>
+              </Card>
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Total Absent</p>
+                <p className="text-3xl font-black text-primary italic">{historyStats.absent}</p>
+              </Card>
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Late Entries</p>
+                <p className="text-3xl font-black text-amber-500 italic">{historyStats.late}</p>
+              </Card>
+            </div>
+
+            <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
+              <CardHeader className="p-8 border-b border-white/5 bg-white/2">
+                <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
+                  <FileText size={24} className="text-primary" /> Monthly Presence Logs
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                {loadingRecords ? (
+                  <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader className="bg-white/5">
+                        <TableRow className="border-white/5">
+                          <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Date</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Attribution</TableHead>
+                          {isAdmin && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {records?.map((r) => (
+                          <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                            <TableCell className="px-8 py-6">
+                              <p className="font-black text-white uppercase italic text-sm">{r.date}</p>
+                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{r.time}</p>
                             </TableCell>
-                          )}
-                        </TableRow>
-                      ))}
-                      {records?.length === 0 && (
-                        <TableRow>
-                          <TableCell colSpan={isAdmin ? 5 : 4} className="py-24 text-center">
-                            <History size={64} className="mx-auto text-white/5 mb-6" />
-                            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No historical records for this month</p>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                            <TableCell>
+                              <p className="font-black text-white uppercase italic text-sm">{r.studentName}</p>
+                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className}</p>
+                            </TableCell>
+                            <TableCell>
+                              <Badge className={cn(
+                                "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl shadow-lg",
+                                r.status === 'Present' && "bg-green-600 shadow-green-600/20",
+                                r.status === 'Absent' && "bg-primary shadow-primary/20",
+                                r.status === 'Late' && "bg-amber-600 shadow-amber-600/20"
+                              )}>{r.status}</Badge>
+                            </TableCell>
+                            <TableCell className="text-[9px] font-black uppercase text-muted-foreground opacity-60">
+                              {r.markedByName}
+                            </TableCell>
+                            {isAdmin && (
+                              <TableCell className="px-8 text-right">
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl">
+                                      <Trash2 size={16} />
+                                    </Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle className="text-xl font-black uppercase italic tracking-tighter">Purge Record?</AlertDialogTitle>
+                                      <AlertDialogDescription className="text-muted-foreground font-bold">Irreversible registry removal from institutional history.</AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl font-black uppercase text-[10px]">Abort</AlertDialogCancel>
+                                      <AlertDialogAction onClick={() => r.id && handleDeleteRecord(r.id)} className="bg-primary text-white rounded-xl font-black uppercase text-[10px]">Confirm Purge</AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        ))}
+                        {records?.length === 0 && (
+                          <TableRow>
+                            <TableCell colSpan={isAdmin ? 5 : 4} className="py-24 text-center">
+                              <History size={64} className="mx-auto text-white/5 mb-6" />
+                              <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No historical records for this month</p>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
     </DashboardLayout>
