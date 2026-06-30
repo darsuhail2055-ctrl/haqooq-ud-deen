@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -34,16 +33,12 @@ export function useDoc<T = DocumentData>(docRef: DocumentReference<T> | null) {
         setError(null);
       },
       async (err: any) => {
-        // Only emit specialized permission errors to the global listener
         if (err.code === 'permission-denied') {
           const permissionError = new FirestorePermissionError({
-            path: docRef.path,
+            path: 'identity_registry_entry',
             operation: 'get',
           });
           errorEmitter.emit('permission-error', permissionError);
-        } else if (process.env.NODE_ENV === 'development') {
-          // Log connectivity or other operational errors to console for developer awareness
-          console.warn(`[Firestore Doc] Operational error (non-permission): ${err.message}`);
         }
 
         setError(err);

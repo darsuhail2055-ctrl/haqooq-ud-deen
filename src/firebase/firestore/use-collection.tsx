@@ -1,7 +1,6 @@
-
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Query,
   onSnapshot,
@@ -13,12 +12,12 @@ import { FirestorePermissionError } from '../errors';
 /**
  * Custom hook to subscribe to a Firestore collection or query.
  * Automatically emits diagnostic errors if permissions are denied.
+ * Hardened to prevent SDK state collisions.
  */
 export function useCollection<T = DocumentData>(query: Query<T> | null) {
   const [data, setData] = useState<T[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const lastQueryKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!query) {
@@ -27,27 +26,9 @@ export function useCollection<T = DocumentData>(query: Query<T> | null) {
       return;
     }
 
-    // Extract a simple path for diagnostic logging and deduplication
-    let collectionPath = 'unknown_collection';
-    try {
-      // @ts-ignore - access internal path for debugging purposes
-      collectionPath = (query as any).path || (query as any)._query?.path?.segments?.join('/') || 'collection';
-    } catch (e) {
-      // Silent catch for path resolution
-    }
-
-    // Use path as a key for basic stability check
-    const queryKey = collectionPath;
-    if (lastQueryKeyRef.current === queryKey && !loading && data !== null) {
-      return;
-    }
-    lastQueryKeyRef.current = queryKey;
-
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`[Firestore Query] STARTING: ${collectionPath}`);
-    }
-
     setLoading(true);
+    // Standardizing listener to avoid accessing internal path properties
+    // that might trigger assertion errors in the SDK state machine.
     const unsubscribe = onSnapshot(
       query,
       (snapshot) => {
@@ -62,12 +43,10 @@ export function useCollection<T = DocumentData>(query: Query<T> | null) {
       async (err: any) => {
         if (err.code === 'permission-denied') {
           const permissionError = new FirestorePermissionError({
-            path: collectionPath,
+            path: 'institutional_registry',
             operation: 'list',
           });
           errorEmitter.emit('permission-error', permissionError);
-        } else if (process.env.NODE_ENV === 'development') {
-          console.warn(`[Firestore Query] Operational error (non-permission): ${err.message}`);
         }
         
         setError(err);
