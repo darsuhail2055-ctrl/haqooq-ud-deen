@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -8,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2 } from 'lucide-react';
+import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2, Calendar as CalendarIcon, Filter } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -18,6 +19,7 @@ import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
@@ -31,6 +33,11 @@ export default function AttendancePage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mode, setMode] = useState<'marking' | 'history'>('marking');
 
+  // History Filters
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
+  const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
+  const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
+
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
@@ -43,7 +50,6 @@ export default function AttendancePage() {
   const isParent = role === 'PARENT';
   const isStudent = role === 'STUDENT';
 
-  // Strict role check: Non-staff cannot mark attendance
   useEffect(() => {
     if (profile && !isStaff) {
       setMode('history');
@@ -99,6 +105,16 @@ export default function AttendancePage() {
       return matchesSearch;
     });
   }, [students, activeTab, searchTerm]);
+
+  const filteredHistory = useMemo(() => {
+    if (!records) return [];
+    return records.filter(r => {
+      const matchesStatus = historyStatusFilter === 'ALL' || r.status === historyStatusFilter;
+      const matchesGender = historyGenderFilter === 'ALL' || r.gender === historyGenderFilter;
+      const matchesDate = !historyDateFilter || r.date === historyDateFilter;
+      return matchesStatus && matchesGender && matchesDate;
+    });
+  }, [records, historyStatusFilter, historyGenderFilter, historyDateFilter]);
 
   const handleMarkAttendance = (studentId: string, status: 'Present' | 'Absent' | 'Late') => {
     if (!isStaff) return;
@@ -177,7 +193,7 @@ export default function AttendancePage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
             <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter leading-none">Presence Registry</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">INSTITUTIONAL POPULATION MONITORING</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary italic">INSTITUTIONAL POPULATION MONITORING</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {isStaff && (
@@ -270,6 +286,49 @@ export default function AttendancePage() {
           </div>
         ) : (
           <div className="space-y-8 animate-in fade-in duration-500">
+             {/* History Filters */}
+             <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
+                <div className="flex items-center gap-3">
+                   <Filter size={16} className="text-primary" />
+                   <span className="text-[10px] font-black uppercase text-muted-foreground">Filters:</span>
+                </div>
+                <div className="w-48">
+                   <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
+                      <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                         <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                         <SelectItem value="ALL">All Status</SelectItem>
+                         <SelectItem value="Present">Present Only</SelectItem>
+                         <SelectItem value="Absent">Absent Only</SelectItem>
+                         <SelectItem value="Late">Late Only</SelectItem>
+                      </SelectContent>
+                   </Select>
+                </div>
+                <div className="w-48">
+                   <Select value={historyGenderFilter} onValueChange={setHistoryGenderFilter}>
+                      <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                         <SelectValue placeholder="Gender" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                         <SelectItem value="ALL">All Genders</SelectItem>
+                         <SelectItem value="Male">Boys</SelectItem>
+                         <SelectItem value="Female">Girls</SelectItem>
+                      </SelectContent>
+                   </Select>
+                </div>
+                <div className="relative">
+                   <CalendarIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
+                   <Input 
+                      type="date" 
+                      value={historyDateFilter} 
+                      onChange={(e) => setHistoryDateFilter(e.target.value)}
+                      className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] w-48"
+                   />
+                </div>
+                <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
+             </Card>
+
              <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
                <CardHeader className="p-10 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic text-xl">
@@ -291,7 +350,7 @@ export default function AttendancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {records?.map((r) => (
+                        {filteredHistory.map((r) => (
                           <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors">
                             <TableCell className="px-10 py-8">
                               <p className="font-black text-white uppercase italic text-sm">{r.date}</p>
@@ -330,7 +389,7 @@ export default function AttendancePage() {
                             )}
                           </TableRow>
                         ))}
-                        {!records?.length && (
+                        {!filteredHistory.length && (
                           <TableRow>
                             <TableCell colSpan={isAdmin ? 4 : 3} className="py-24 text-center opacity-20">
                               <p className="text-[10px] font-black uppercase italic">Ledger Empty</p>

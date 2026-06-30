@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
@@ -13,13 +14,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   Loader2, Wallet, Save, TrendingUp, 
   IndianRupee, History, ClipboardList, 
-  ArrowUpRight, Calendar
+  ArrowUpRight, Calendar, Filter, Trash2
 } from 'lucide-react';
-import { collection, doc, writeBatch, query, where, orderBy, limit } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, where, orderBy, limit, deleteDoc } from 'firebase/firestore';
 import { User, Student, FeeTransaction } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 
 export default function FeesPage() {
   const { user, loading: userLoading } = useUser();
@@ -27,13 +31,16 @@ export default function FeesPage() {
   const { toast } = useToast();
   
   const [viewMode, setViewMode] = useState<'ledger' | 'history'>('ledger');
-  const [searchTerm] = useState('');
   const [bulkSaving, setBulkSaving] = useState(false);
   const [localChanges, setLocalChanges] = useState<Record<string, number>>({});
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const monthId = format(selectedDate, 'yyyy-MM');
   const monthName = format(selectedDate, 'MMMM yyyy');
+
+  // History Filters
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
+  const [historyStudentFilter, setHistoryStudentFilter] = useState<string>('');
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -47,7 +54,6 @@ export default function FeesPage() {
   const isParent = profile?.role === 'PARENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Strict role check: Non-staff cannot see active ledger
   useEffect(() => {
     if (profile && !isStaff) {
       setViewMode('history');
@@ -69,15 +75,19 @@ export default function FeesPage() {
     if (!db || !profile) return null;
     const histRef = collection(db, 'feeHistory');
     
+    // For ledger view, we only need history for the current month
+    // For history view, we want overall history
+    let q = query(histRef, orderBy('timestamp', 'desc'));
+    
     if (viewMode === 'ledger' && isStaff) {
-      return query(histRef, where('monthId', '==', monthId));
-    } else {
-      let q = query(histRef, orderBy('timestamp', 'desc'));
-      if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
-      if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
-      if (!isStaff && !isParent && !isStudent) return null;
-      return query(q, limit(500));
+       q = query(q, where('monthId', '==', monthId));
     }
+    
+    if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
+    if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
+    
+    if (!isStaff && !isParent && !isStudent) return null;
+    return query(q, limit(500));
   }, [db, !!profile, viewMode, monthId, isStaff, isParent, isStudent, user?.uid]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(monthlyHistoryQuery);
@@ -100,23 +110,28 @@ export default function FeesPage() {
       const student = students.find(s => s.id === studentId);
       if (!student) return;
 
-      const monthlyRecord = historyRecords?.find(r => r.studentId === studentId && r.monthId === monthId);
-      const currentMonthPaid = (monthlyRecord?.amountPaid || 0) + additionalAmount;
+      const currentMonthPayments = historyRecords?.filter(r => r.studentId === studentId && r.monthId === monthId) || [];
+      const currentMonthPaidTotal = currentMonthPayments.reduce((acc, r) => acc + r.amountPaid, 0);
+      
+      const newMonthPaidTotal = currentMonthPaidTotal + additionalAmount;
       const totalAssigned = student.totalFee || 0;
       
-      const status = currentMonthPaid >= totalAssigned && totalAssigned > 0 ? 'Settled' : (currentMonthPaid > 0 ? 'Partial' : 'Unpaid');
-      const docId = `${monthId}_${studentId}`;
-      const docRef = doc(db, 'feeHistory', docId);
+      const status = newMonthPaidTotal >= totalAssigned && totalAssigned > 0 ? 'Settled' : (newMonthPaidTotal > 0 ? 'Partial' : 'Unpaid');
+      
+      // Each payment is a NEW document in history to preserve immutable audit trail
+      const txId = `tx_${Date.now()}_${studentId}`;
+      const docRef = doc(db, 'feeHistory', txId);
 
       const transaction: FeeTransaction = {
-        id: docId,
+        id: txId,
         studentId: studentId,
         studentName: student.name,
         rollNumber: student.rollNumber,
         className: student.className,
         gender: student.gender,
-        amountPaid: currentMonthPaid,
-        remainingFee: Math.max(0, totalAssigned - currentMonthPaid),
+        feeAmount: totalAssigned,
+        amountPaid: additionalAmount,
+        remainingFee: Math.max(0, totalAssigned - newMonthPaidTotal),
         status: status,
         date: format(now, 'dd/MM/yyyy'),
         time: format(now, 'HH:mm'),
@@ -128,10 +143,11 @@ export default function FeesPage() {
         monthStartDate: startDate,
         monthEndDate: endDate,
         validFrom: format(startOfMonth(selectedDate), 'dd/MM/yyyy'),
-        validTo: format(endOfMonth(selectedDate), 'dd/MM/yyyy')
+        validTo: format(endOfMonth(selectedDate), 'dd/MM/yyyy'),
+        createdAt: timestamp
       };
 
-      batch.set(docRef, transaction, { merge: true });
+      batch.set(docRef, transaction);
 
       if (additionalAmount > 0) {
         const studentRef = doc(db, 'students', studentId);
@@ -162,19 +178,38 @@ export default function FeesPage() {
     }
   };
 
+  const filteredHistory = useMemo(() => {
+    if (!historyRecords) return [];
+    return historyRecords.filter(tx => {
+      const matchesStatus = historyStatusFilter === 'ALL' || tx.status === historyStatusFilter;
+      const matchesStudent = !historyStudentFilter || tx.studentName?.toLowerCase().includes(historyStudentFilter.toLowerCase());
+      return matchesStatus && matchesStudent;
+    });
+  }, [historyRecords, historyStatusFilter, historyStudentFilter]);
+
   const monthlyStats = useMemo(() => {
     const s = { collected: 0, pending: 0, settledCount: 0 };
     if (!students) return s;
     students.forEach(st => {
-      const record = historyRecords?.find(r => r.studentId === st.id && r.monthId === monthId);
+      const payments = historyRecords?.filter(r => r.studentId === st.id && r.monthId === monthId) || [];
+      const paid = payments.reduce((acc, r) => acc + r.amountPaid, 0);
       const assigned = st.totalFee || 0;
-      const paid = record?.amountPaid || 0;
       s.collected += paid;
       s.pending += Math.max(0, assigned - paid);
-      if (record?.status === 'Settled') s.settledCount++;
+      if (paid >= assigned && assigned > 0) s.settledCount++;
     });
     return s;
   }, [students, historyRecords, monthId]);
+
+  const handleDeleteHistory = async (id: string) => {
+    if (!db || !isHeadAdmin) return;
+    try {
+      await deleteDoc(doc(db, 'feeHistory', id));
+      toast({ title: "Transaction Purged" });
+    } catch (err) {
+      errorEmitter.emit('permission-error', new FirestorePermissionError({ path: `/feeHistory/${id}`, operation: 'delete' }));
+    }
+  };
 
   if (userLoading || profileLoading) {
     return (
@@ -272,9 +307,11 @@ export default function FeesPage() {
                   </TableHeader>
                   <TableBody>
                     {students?.map((s) => {
-                      const record = historyRecords?.find(r => r.studentId === s.id && r.monthId === monthId);
+                      const payments = historyRecords?.filter(r => r.studentId === s.id && r.monthId === monthId) || [];
+                      const paid = payments.reduce((acc, r) => acc + r.amountPaid, 0);
                       const assigned = s.totalFee || 0;
-                      const paid = record?.amountPaid || 0;
+                      const status = paid >= assigned && assigned > 0 ? 'Settled' : (paid > 0 ? 'Partial' : 'Unpaid');
+                      
                       return (
                         <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
                           <TableCell className="px-10 py-8">
@@ -292,7 +329,7 @@ export default function FeesPage() {
                              )}
                           </TableCell>
                           <TableCell className="text-center">
-                            <Badge className={cn("font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none", record?.status === 'Settled' ? "bg-green-600" : "bg-primary")}>{record?.status || 'Unpaid'}</Badge>
+                            <Badge className={cn("font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none", status === 'Settled' ? "bg-green-600" : status === 'Partial' ? "bg-amber-600" : "bg-primary")}>{status}</Badge>
                           </TableCell>
                         </TableRow>
                       );
@@ -303,56 +340,111 @@ export default function FeesPage() {
             </CardContent>
           </Card>
         ) : (
-          <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
-            <CardHeader className="p-10 border-b border-white/5 bg-white/2">
-              <CardTitle className="text-xl font-black text-white uppercase italic tracking-tighter flex items-center gap-4">
-                <History className="text-primary" size={24} /> {isStudent ? 'My Payment Ledger' : isParent ? 'Scholar Payment History' : 'Institutional Audit Trail'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader className="bg-white/5">
-                    <TableRow className="border-white/5">
-                      <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Validity Period</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount (₹)</TableHead>
-                      <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {historyRecords?.map((tx) => (
-                      <TableRow key={tx.id} className="border-white/5 hover:bg-white/2 transition-colors">
-                        <TableCell className="px-10 py-8">
-                          <p className="font-black text-white uppercase italic text-sm">{tx.date}</p>
-                          <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">{tx.time}</p>
-                        </TableCell>
-                        <TableCell>
-                          <p className="font-black text-primary uppercase text-[10px] mb-1">{tx.monthName}</p>
-                        </TableCell>
-                        <TableCell>
-                          <p className="font-black text-white uppercase italic text-sm">{tx.studentName}</p>
-                        </TableCell>
-                        <TableCell>
-                           <div className="flex items-center gap-3">
-                              <ArrowUpRight className="text-green-500" size={16} />
-                              <p className="font-black text-white text-lg">₹{tx.amountPaid}</p>
-                           </div>
-                        </TableCell>
-                        <TableCell className="text-center">
-                           <Badge className={cn("font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none", tx.status === 'Settled' ? "bg-green-600" : "bg-primary")}>{tx.status}</Badge>
-                        </TableCell>
+          <div className="space-y-8 animate-in fade-in duration-500">
+             {/* History Filters */}
+             <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
+                <div className="flex items-center gap-3">
+                   <Filter size={16} className="text-primary" />
+                   <span className="text-[10px] font-black uppercase text-muted-foreground">Filters:</span>
+                </div>
+                <div className="w-48">
+                   <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
+                      <SelectTrigger className="h-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase">
+                         <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-zinc-900 border-white/10 text-white font-black uppercase text-[9px]">
+                         <SelectItem value="ALL">All Status</SelectItem>
+                         <SelectItem value="Settled">Settled</SelectItem>
+                         <SelectItem value="Partial">Partial</SelectItem>
+                         <SelectItem value="Unpaid">Unpaid</SelectItem>
+                      </SelectContent>
+                   </Select>
+                </div>
+                <div className="relative flex-1 max-w-sm">
+                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
+                   <Input 
+                      placeholder="Filter student name..." 
+                      value={historyStudentFilter} 
+                      onChange={(e) => setHistoryStudentFilter(e.target.value)}
+                      className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px]"
+                   />
+                </div>
+                <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryStudentFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
+             </Card>
+
+             <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
+              <CardHeader className="p-10 border-b border-white/5 bg-white/2">
+                <CardTitle className="text-xl font-black text-white uppercase italic tracking-tighter flex items-center gap-4">
+                  <History className="text-primary" size={24} /> {isStudent ? 'My Payment Ledger' : isParent ? 'Scholar Payment History' : 'Institutional Audit Trail'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader className="bg-white/5">
+                      <TableRow className="border-white/5">
+                        <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Validity Period</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount (₹)</TableHead>
+                        <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Status</TableHead>
+                        {isHeadAdmin && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
                       </TableRow>
-                    ))}
-                    {!historyRecords?.length && (
-                      <TableRow><TableCell colSpan={5} className="py-24 text-center opacity-20 font-black uppercase text-[10px]">Registry Empty</TableCell></TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredHistory.map((tx) => (
+                        <TableRow key={tx.id} className="border-white/5 hover:bg-white/2 transition-colors">
+                          <TableCell className="px-10 py-8">
+                            <p className="font-black text-white uppercase italic text-sm">{tx.date}</p>
+                            <p className="text-[10px] font-bold text-muted-foreground uppercase opacity-40">{tx.time}</p>
+                          </TableCell>
+                          <TableCell>
+                            <p className="font-black text-primary uppercase text-[10px] mb-1">{tx.monthName}</p>
+                          </TableCell>
+                          <TableCell>
+                            <p className="font-black text-white uppercase italic text-sm">{tx.studentName}</p>
+                          </TableCell>
+                          <TableCell>
+                             <div className="flex items-center gap-3">
+                                <ArrowUpRight className="text-green-500" size={16} />
+                                <p className="font-black text-white text-lg">₹{tx.amountPaid}</p>
+                             </div>
+                          </TableCell>
+                          <TableCell className="text-center">
+                             <Badge className={cn("font-black uppercase text-[9px] px-3 py-1.5 rounded-xl border-none", tx.status === 'Settled' ? "bg-green-600" : tx.status === 'Partial' ? "bg-amber-600" : "bg-primary")}>{tx.status}</Badge>
+                          </TableCell>
+                          {isHeadAdmin && (
+                            <TableCell className="px-10 text-right">
+                               <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                     <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary rounded-xl h-10 w-10">
+                                        <Trash2 size={16} />
+                                     </Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
+                                     <AlertDialogHeader>
+                                        <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Transaction?</AlertDialogTitle>
+                                        <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Irreversible. Remove this payment from the permanent audit trail?</AlertDialogDescription>
+                                     </AlertDialogHeader>
+                                     <AlertDialogFooter>
+                                        <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
+                                        <AlertDialogAction onClick={() => handleDeleteHistory(tx.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
+                                     </AlertDialogFooter>
+                                  </AlertDialogContent>
+                               </AlertDialog>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      ))}
+                      {!filteredHistory.length && (
+                        <TableRow><TableCell colSpan={isHeadAdmin ? 6 : 5} className="py-24 text-center opacity-20 font-black uppercase text-[10px]">Registry Empty</TableCell></TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
     </DashboardLayout>

@@ -73,8 +73,9 @@ export interface FeeTransaction {
   rollNumber: string;
   className: string;
   gender: Gender;
-  amountPaid: number;
-  remainingFee: number;
+  feeAmount: number; // The total fee assigned for the month
+  amountPaid: number; // The amount paid in THIS transaction
+  remainingFee: number; // Remaining balance after THIS transaction
   status: 'Paid' | 'Unpaid' | 'Partial' | 'Settled';
   date: string;
   time: string;
@@ -82,13 +83,14 @@ export interface FeeTransaction {
   recordedBy: string;
   recordedByName: string;
   paymentMethod?: string;
-  // Monthly Tracking Fields
   monthId: string; // e.g. "2024-06"
   monthName: string; // e.g. "June 2024"
   monthStartDate: string;
   monthEndDate: string;
   validFrom: string;
   validTo: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Notice {
