@@ -22,6 +22,8 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 
 export default function FeesPage() {
   const { user, loading: userLoading } = useUser();
@@ -41,6 +43,11 @@ export default function FeesPage() {
   const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
   const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
+
+  // Admin Edit State
+  const [editingTx, setEditingTx] = useState<FeeTransaction | null>(null);
+  const [editAmount, setEditAmount] = useState<string>('');
+  const [editStatus, setEditStatus] = useState<string>('');
 
   useEffect(() => {
     isMounted.current = true;
@@ -215,6 +222,24 @@ export default function FeesPage() {
     }
   };
 
+  const handleUpdateTransaction = async () => {
+    if (!db || !isHeadAdmin || !editingTx) return;
+    try {
+      const amount = parseFloat(editAmount);
+      await updateDoc(doc(db, 'feeHistory', editingTx.id), {
+        amountPaid: amount,
+        status: editStatus,
+        updatedBy: profile?.id,
+        updatedByName: profile?.name,
+        updatedAt: new Date().toISOString()
+      });
+      toast({ title: "Ledger Adjusted" });
+      setEditingTx(null);
+    } catch (err) {
+      toast({ variant: "destructive", title: "Adjustment Failed" });
+    }
+  };
+
   const handleDeleteTransaction = async (txId: string) => {
     if (!db || !isHeadAdmin) return;
     try {
@@ -245,7 +270,7 @@ export default function FeesPage() {
           <div className="flex flex-wrap items-center gap-3">
              {isStaff && (
                <Button variant={viewMode === 'ledger' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] px-8", viewMode === 'ledger' ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setViewMode('ledger')}>
-                 <ClipboardList size={16} className="mr-2" /> Settlement Ledger
+                 <ClipboardList size={16} className="mr-2" /> Collection Ledger
                </Button>
              )}
              <Button variant={viewMode === 'history' ? 'default' : 'outline'} className={cn("h-12 rounded-2xl font-black uppercase text-[10px] px-8", (viewMode === 'history' || !isStaff) ? "bg-primary text-white" : "border-white/10 text-white")} onClick={() => setViewMode('history')}>
@@ -418,21 +443,26 @@ export default function FeesPage() {
                             </TableCell>
                             {isHeadAdmin && (
                               <TableCell className="px-10 text-right">
-                                <AlertDialog>
-                                  <AlertDialogTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
-                                    <AlertDialogHeader>
-                                      <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Transaction?</AlertDialogTitle>
-                                      <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">This will permanently erase this financial record from the ledger. This action is irreversible.</AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
-                                      <AlertDialogAction onClick={() => handleDeleteTransaction(tx.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                  </AlertDialogContent>
-                                </AlertDialog>
+                                <div className="flex justify-end gap-2">
+                                  <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl" onClick={() => { setEditingTx(tx); setEditAmount(tx.amountPaid.toString()); setEditStatus(tx.status); }}>
+                                    <Edit size={16} />
+                                  </Button>
+                                  <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                      <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
+                                      <AlertDialogHeader>
+                                        <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Transaction?</AlertDialogTitle>
+                                        <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">This will permanently erase this financial record from the ledger. This action is irreversible.</AlertDialogDescription>
+                                      </AlertDialogHeader>
+                                      <AlertDialogFooter>
+                                        <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
+                                        <AlertDialogAction onClick={() => handleDeleteTransaction(tx.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
+                                      </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                  </AlertDialog>
+                                </div>
                               </TableCell>
                             )}
                           </TableRow>
@@ -451,6 +481,44 @@ export default function FeesPage() {
           </div>
         )}
       </div>
+
+      {/* Admin Edit Dialog */}
+      <Dialog open={!!editingTx} onOpenChange={(open) => !open && setEditingTx(null)}>
+        <DialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Adjust Financial Record</DialogTitle>
+          </DialogHeader>
+          <div className="py-8 space-y-6">
+            <div className="space-y-2">
+              <Label className="text-[10px] font-black uppercase text-muted-foreground">Scholar Identity</Label>
+              <p className="text-lg font-black uppercase italic text-white">{editingTx?.studentName}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-6">
+               <div className="space-y-2">
+                  <Label className="text-[10px] font-black uppercase text-muted-foreground">Amount Paid (₹)</Label>
+                  <Input type="number" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} className="h-14 bg-white/5 border-white/10 rounded-2xl font-black" />
+               </div>
+               <div className="space-y-2">
+                  <Label className="text-[10px] font-black uppercase text-muted-foreground">Registry Status</Label>
+                  <Select value={editStatus} onValueChange={setEditStatus}>
+                    <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl font-bold">
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                      <SelectItem value="Paid">Paid</SelectItem>
+                      <SelectItem value="Partial">Partial</SelectItem>
+                      <SelectItem value="Unpaid">Unpaid</SelectItem>
+                    </SelectContent>
+                  </Select>
+               </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-4">
+            <Button variant="ghost" onClick={() => setEditingTx(null)} className="font-black uppercase text-[10px] text-white">Abort</Button>
+            <Button onClick={handleUpdateTransaction} className="bg-primary px-10 h-14 rounded-2xl font-black uppercase text-[10px] text-white">Confirm Adjustment</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

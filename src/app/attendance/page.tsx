@@ -18,6 +18,8 @@ import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
@@ -36,6 +38,10 @@ export default function AttendancePage() {
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
   const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
+
+  // Admin Edit State
+  const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
+  const [editStatus, setEditStatus] = useState<string>('');
 
   useEffect(() => {
     isMounted.current = true;
@@ -165,6 +171,22 @@ export default function AttendancePage() {
     Promise.all(promises).then(() => {
       toast({ title: "Registry Synchronized" });
     }).finally(() => { if (isMounted.current) setSaving(false); });
+  };
+
+  const handleUpdateRecord = async () => {
+    if (!db || !isHeadAdmin || !editingRecord) return;
+    try {
+      await updateDoc(doc(db, 'attendance', editingRecord.id), {
+        status: editStatus,
+        updatedBy: profile?.id,
+        updatedByName: profile?.name,
+        updatedAt: new Date().toISOString()
+      });
+      toast({ title: "Record Adjusted" });
+      setEditingRecord(null);
+    } catch (err) {
+      toast({ variant: "destructive", title: "Adjustment Failed" });
+    }
   };
 
   const handleDeleteRecord = async (id: string) => {
@@ -355,21 +377,26 @@ export default function AttendancePage() {
                             </TableCell>
                             {isHeadAdmin && (
                               <TableCell className="px-10 text-right">
-                                <AlertDialog>
-                                  <AlertDialogTrigger asChild>
-                                    <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
-                                    <AlertDialogHeader>
-                                      <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Record?</AlertDialogTitle>
-                                      <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Erase this temporal presence entry? Irreversible.</AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
-                                      <AlertDialogAction onClick={() => handleDeleteRecord(r.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                  </AlertDialogContent>
-                                </AlertDialog>
+                                <div className="flex justify-end gap-2">
+                                  <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl" onClick={() => { setEditingRecord(r); setEditStatus(r.status); }}>
+                                    <Edit size={16} />
+                                  </Button>
+                                  <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                      <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
+                                      <AlertDialogHeader>
+                                        <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Record?</AlertDialogTitle>
+                                        <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Erase this temporal presence entry? Irreversible.</AlertDialogDescription>
+                                      </AlertDialogHeader>
+                                      <AlertDialogFooter>
+                                        <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
+                                        <AlertDialogAction onClick={() => handleDeleteRecord(r.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
+                                      </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                  </AlertDialog>
+                                </div>
                               </TableCell>
                             )}
                           </TableRow>
@@ -388,6 +415,38 @@ export default function AttendancePage() {
           </div>
         )}
       </div>
+
+      {/* Admin Edit Dialog */}
+      <Dialog open={!!editingRecord} onOpenChange={(open) => !open && setEditingRecord(null)}>
+        <DialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Adjust Presence Status</DialogTitle>
+          </DialogHeader>
+          <div className="py-8 space-y-6">
+            <div className="space-y-2">
+              <Label className="text-[10px] font-black uppercase text-muted-foreground">Scholar Identity</Label>
+              <p className="text-lg font-black uppercase italic text-white">{editingRecord?.studentName}</p>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-[10px] font-black uppercase text-muted-foreground">Registry Status</Label>
+              <Select value={editStatus} onValueChange={setEditStatus}>
+                <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl font-bold">
+                  <SelectValue placeholder="Select Status" />
+                </SelectTrigger>
+                <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                  <SelectItem value="Present">Present</SelectItem>
+                  <SelectItem value="Absent">Absent</SelectItem>
+                  <SelectItem value="Late">Late</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter className="gap-4">
+            <Button variant="ghost" onClick={() => setEditingRecord(null)} className="font-black uppercase text-[10px] text-white">Abort</Button>
+            <Button onClick={handleUpdateRecord} className="bg-primary px-10 h-14 rounded-2xl font-black uppercase text-[10px] text-white">Confirm Adjustment</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }
