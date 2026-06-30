@@ -6,6 +6,10 @@ import { getToken, onMessage, isSupported } from 'firebase/messaging';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useToast } from './use-toast';
 
+/**
+ * Hook to manage Firebase Cloud Messaging (FCM) registration and notifications.
+ * Includes graceful handling for environments without service worker support.
+ */
 export function useFCM() {
   const messaging = useMessaging();
   const db = useFirestore();
@@ -27,19 +31,28 @@ export function useFCM() {
 
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
-          // Use a public VAPID key placeholder - user should replace with their own from Firebase Console
-          const token = await getToken(messaging, {
-            vapidKey: 'BIsH5u7NlO8PZf-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9' 
-          });
-          
-          if (token) {
-            setFcmToken(token);
-            const userRef = doc(db, 'users', user.uid);
-            await updateDoc(userRef, { fcmToken: token });
+          try {
+            // Use a public VAPID key placeholder - user should replace with their own from Firebase Console
+            // Ensure public/firebase-messaging-sw.js exists to avoid 404 errors
+            const token = await getToken(messaging, {
+              vapidKey: 'BIsH5u7NlO8PZf-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9-9' 
+            });
+            
+            if (token) {
+              setFcmToken(token);
+              const userRef = doc(db, 'users', user.uid);
+              await updateDoc(userRef, { fcmToken: token });
+            }
+          } catch (tokenErr: any) {
+            if (tokenErr.code === 'messaging/failed-service-worker-registration') {
+              console.error('FCM: Service Worker registration failed. Ensure public/firebase-messaging-sw.js exists.');
+            } else {
+              console.error('FCM: Token retrieval failed:', tokenErr);
+            }
           }
         }
       } catch (error) {
-        console.error('FCM Registration Error:', error);
+        console.error('FCM Permission/Registration Error:', error);
       }
     };
 
