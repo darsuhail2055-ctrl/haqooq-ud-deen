@@ -11,7 +11,6 @@ export function SplashScreen() {
 
   useEffect(() => {
     setIsMounted(true);
-    // Definite timeout to ensure splash screen is removed even if initialization is slow
     const timer = setTimeout(() => {
       setIsVisible(false);
     }, 2500);
@@ -50,16 +49,9 @@ export function SplashScreen() {
         </div>
 
         <div className="mt-16 w-64 h-1.5 bg-white/5 rounded-full overflow-hidden relative shadow-[0_0_15px_rgba(0,0,0,1)]">
-          <div className="absolute h-full bg-primary animate-[loading_2s_ease-in-out_infinite] shadow-[0_0_15px_rgba(255,0,0,0.5)]" />
+          <div className="absolute h-full bg-primary animate-loading-pulse shadow-[0_0_15px_rgba(255,0,0,0.5)]" />
         </div>
       </div>
-
-      <style jsx global>{`
-        @keyframes loading {
-          0% { left: -100%; width: 50%; }
-          100% { left: 100%; width: 50%; }
-        }
-      `}</style>
     </div>
   );
 }

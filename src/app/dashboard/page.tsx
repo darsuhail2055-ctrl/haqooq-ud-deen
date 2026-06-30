@@ -29,7 +29,7 @@ import { UserAvatar } from '@/components/ui/user-avatar';
  * Institutional Dashboard Cockpit
  * 
  * High-clearance oversight for HAQOOQ UD DEEN.
- * Handles demographic analytics, real-time presence monitoring, and financial settlement.
+ * Optimized for rapid hydration and absolute session stability.
  */
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
@@ -45,9 +45,16 @@ export default function Dashboard() {
   const [linkRollId, setLinkRollId] = useState('');
   const [isLinking, setIsLinking] = useState(false);
   
+  // Hydration-safe temporal data
+  const [todayDate, setTodayDate] = useState<string | null>(null);
+  const [currentMonth, setCurrentMonth] = useState<string | null>(null);
+  
   const isRepairingRef = useRef(false);
-  const todayDate = format(new Date(), 'yyyy-MM-dd');
-  const currentMonth = format(new Date(), 'yyyy-MM');
+
+  useEffect(() => {
+    setTodayDate(format(new Date(), 'yyyy-MM-dd'));
+    setCurrentMonth(format(new Date(), 'yyyy-MM'));
+  }, []);
 
   // Auth Identity Handshake
   const profileRef = useMemoFirebase(() => {
@@ -62,7 +69,7 @@ export default function Dashboard() {
       if (userLoading || profileLoading || (!profileData && !profileLoading)) {
         setShowTimeoutUI(true);
       }
-    }, 10000);
+    }, 15000); // Increased timeout to account for slow cold-starts
     return () => clearTimeout(timer);
   }, [userLoading, profileLoading, !!profileData]);
 
@@ -93,7 +100,7 @@ export default function Dashboard() {
 
   // Presence Log Query
   const presenceQuery = useMemoFirebase(() => {
-    if (!db || !profileData) return null;
+    if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
     if (isStaff) return query(attRef, where('date', '==', todayDate));
     if (isParent && profileData.studentIds?.length) {
@@ -107,7 +114,7 @@ export default function Dashboard() {
 
   // Financial Registry Query
   const financeQuery = useMemoFirebase(() => {
-    if (!db || !profileData) return null;
+    if (!db || !profileData || !currentMonth) return null;
     const payRef = collection(db, 'payments');
     if (isStaff) return query(payRef, where('month', '==', currentMonth));
     if (isParent && profileData.studentIds?.length) {
@@ -135,14 +142,17 @@ export default function Dashboard() {
       absent: presenceList?.filter(a => a.status === 'Absent').length || 0,
       late: presenceList?.filter(a => a.status === 'Late').length || 0,
       collected: financeList?.reduce((acc, p) => acc + (p.amountPaid || 0), 0) || 0,
-      pending: 0
+      pending: 0,
+      isInitial: !registryList && registryLoading
     };
     
-    const totalExpected = (registryList?.length || 0) * 100; // BASE_FEE = 100
-    s.pending = Math.max(0, totalExpected - s.collected);
+    if (registryList) {
+      const totalExpected = (registryList.length) * 100; // BASE_FEE = 100
+      s.pending = Math.max(0, totalExpected - s.collected);
+    }
     
     return s;
-  }, [registryList, presenceList, financeList]);
+  }, [registryList, presenceList, financeList, registryLoading]);
 
   const performRepair = useCallback(() => {
     if (!user || !db || isRepairingRef.current) return;
@@ -240,7 +250,7 @@ export default function Dashboard() {
         {/* Header Unit */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
           <div className="space-y-2">
-            <h1 className="text-4xl md:text-5xl font-black text-white italic uppercase tracking-tighter leading-none"> Cockpit</h1>
+            <h1 className="text-4xl md:text-5xl font-black text-white italic uppercase tracking-tighter leading-none">Institutional Cockpit</h1>
             <div className="flex items-center gap-3 text-primary text-[10px] font-black uppercase tracking-widest">
               <Clock size={14} /> {format(new Date(), 'EEEE, MMM do yyyy')}
             </div>
@@ -281,7 +291,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in slide-in-from-bottom-4 duration-700">
           <StatCard 
             title={isParent ? "Children Enrolled" : "Total Registry"} 
-            value={stats.population.toString()} 
+            value={stats.isInitial ? "..." : stats.population.toString()} 
             label={isStaff ? `${stats.boys} Boys • ${stats.girls} Girls` : "Linked Scholars"} 
             icon={<Users />} 
             color="bg-zinc-950 border-white/5" 
@@ -289,7 +299,7 @@ export default function Dashboard() {
           />
           <StatCard 
             title="Today's Presence" 
-            value={`${stats.present}/${stats.population}`} 
+            value={stats.isInitial ? "..." : `${stats.present}/${stats.population}`} 
             label={`${stats.absent} Absent • ${stats.late} Late`} 
             icon={<ShieldCheck />} 
             color="bg-green-600/10 border-green-600/20" 
@@ -297,14 +307,14 @@ export default function Dashboard() {
           />
           <StatCard 
             title="Collection Ledger" 
-            value={`₹${stats.collected}`} 
-            label={currentMonth} 
+            value={stats.isInitial ? "..." : `₹${stats.collected}`} 
+            label={currentMonth || "Loading..."} 
             icon={<Wallet />} 
             color="bg-primary text-white shadow-2xl shadow-primary/20" 
           />
           <StatCard 
             title="Pending Debt" 
-            value={`₹${stats.pending}`} 
+            value={stats.isInitial ? "..." : `₹${stats.pending}`} 
             label="Registry Balance" 
             icon={<TrendingUp />} 
             color="bg-zinc-950 border-white/5" 
@@ -350,7 +360,7 @@ export default function Dashboard() {
                     })}
                  </div>
               </section>
-            ) : isParent ? (
+            ) : isParent && !registryLoading ? (
               <div className="flex flex-col items-center justify-center py-20 text-center gap-6 bg-zinc-950 border-2 border-dashed border-white/5 rounded-[3rem]">
                  <ShieldAlert className="text-white/5" size={80} />
                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground opacity-30 italic">No scholars associated with this registry.</p>
@@ -369,11 +379,11 @@ export default function Dashboard() {
                     <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-10">
                        <div className="space-y-2">
                           <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Presence Ratio</p>
-                          <p className="text-4xl font-black text-green-500 italic">{Math.round((stats.present / stats.population) * 100 || 0)}%</p>
+                          <p className="text-4xl font-black text-green-500 italic">{stats.isInitial ? "..." : `${Math.round((stats.present / stats.population) * 100 || 0)}%`}</p>
                        </div>
                        <div className="space-y-2">
                           <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Absence Rate</p>
-                          <p className="text-4xl font-black text-primary italic">{Math.round((stats.absent / stats.population) * 100 || 0)}%</p>
+                          <p className="text-4xl font-black text-primary italic">{stats.isInitial ? "..." : `${Math.round((stats.absent / stats.population) * 100 || 0)}%`}</p>
                        </div>
                        <div className="space-y-2">
                           <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest italic">Reporting Status</p>
