@@ -70,7 +70,9 @@ export default function Dashboard() {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
     if (isStaff) return query(attRef, where('date', '==', todayDate));
-    if (isParent && profileData.studentIds?.length) return query(attRef, where('date', '==', todayDate), where('studentId', 'in', profileData.studentIds));
+    if (isParent && profileData.studentIds?.length) {
+      return query(attRef, where('date', '==', todayDate), where('studentId', 'in', profileData.studentIds));
+    }
     if (isStudent && user?.uid) return query(attRef, where('date', '==', todayDate), where('studentId', '==', user.uid));
     return null;
   }, [db, !!profileData, todayDate, isStaff, isParent, isStudent, user?.uid, profileData?.studentIds]);
@@ -81,7 +83,9 @@ export default function Dashboard() {
     if (!db || !profileData || !activeMonthId) return null;
     const feeRef = collection(db, 'feeHistory');
     if (isStaff) return query(feeRef, where('monthId', '==', activeMonthId));
-    if (isParent && profileData.studentIds?.length) return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', 'in', profileData.studentIds));
+    if (isParent && profileData.studentIds?.length) {
+      return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', 'in', profileData.studentIds));
+    }
     if (isStudent && user?.uid) return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', '==', user.uid));
     return null;
   }, [db, !!profileData, activeMonthId, isStaff, isParent, isStudent, user?.uid, profileData?.studentIds]);
@@ -145,7 +149,7 @@ export default function Dashboard() {
 
       s.totalPaid += paid;
       s.totalPending += pending;
-      if (feeStatus === 'Paid' || paid >= assigned) s.paidCount++;
+      if (feeStatus === 'Paid' || (assigned > 0 && paid >= assigned)) s.paidCount++;
       if (feeStatus === 'Partial' && paid < assigned) s.totalPartial++;
 
       if (isMale) {

@@ -1,7 +1,8 @@
+
 'use client';
 
-import { initializeApp, getApps, FirebaseApp, deleteApp } from 'firebase/app';
-import { getFirestore, Firestore, initializeFirestore, terminate } from 'firebase/firestore';
+import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
+import { getFirestore, Firestore, initializeFirestore } from 'firebase/firestore';
 import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getMessaging, Messaging } from 'firebase/messaging';

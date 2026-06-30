@@ -89,6 +89,7 @@ export default function AttendancePage() {
       if (isParent || isStudent) {
         const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
         if (ids.length === 0) return null;
+        // Requires index: studentId + date
         return query(attRef, where('studentId', 'in', ids), orderBy('date', 'desc'), limit(100));
       } else if (isStaff) {
         return query(attRef, orderBy('date', 'desc'), limit(200));
@@ -169,7 +170,6 @@ export default function AttendancePage() {
       
       batch.set(docRef, attData, { merge: true });
 
-      // Create Parent Notification for Absent or Late
       if ((status === 'Absent' || status === 'Late') && student.parentId) {
         const notifId = `notif_${Date.now()}_${studentId}`;
         const notifRef = doc(db, 'notifications', notifId);
@@ -440,7 +440,6 @@ export default function AttendancePage() {
         )}
       </div>
 
-      {/* Admin Edit Dialog */}
       <Dialog open={!!editingRecord} onOpenChange={(open) => !open && setEditingRecord(null)}>
         <DialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
           <DialogHeader>

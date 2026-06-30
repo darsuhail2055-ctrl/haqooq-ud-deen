@@ -14,7 +14,7 @@ import {
   Loader2, Wallet, Save, TrendingUp, 
   IndianRupee, History, ClipboardList, 
   Calendar, Filter, Search, CheckCircle2, ShieldAlert, PieChart, Users,
-  AlertCircle, Trash2, Edit
+  Trash2, Edit
 } from 'lucide-react';
 import { collection, doc, writeBatch, query, where, orderBy, limit, deleteDoc, updateDoc } from 'firebase/firestore';
 import { User, Student, FeeTransaction } from '@/lib/types';
@@ -92,6 +92,7 @@ export default function FeesPage() {
     if (isStaff) return query(histRef, orderBy('timestamp', 'desc'), limit(200));
     const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
     if (ids.length === 0) return null;
+    // Requires index: studentId + timestamp
     return query(histRef, where('studentId', 'in', ids), orderBy('timestamp', 'desc'), limit(100));
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
 
@@ -128,7 +129,7 @@ export default function FeesPage() {
       const paid = ledgerMap[st.id]?.paid || 0;
       const assigned = st.totalFee || 0;
       const pending = Math.max(0, assigned - paid);
-      const isFull = paid >= assigned && assigned > 0;
+      const isFull = assigned > 0 && paid >= assigned;
 
       s.totalAssigned += assigned;
       s.totalPaid += paid;
@@ -284,7 +285,7 @@ export default function FeesPage() {
               <StatCard title="Total Obligation" value={`₹${stats.totalAssigned}`} label={monthName} icon={<IndianRupee />} color="bg-zinc-950" iconColor="text-primary" />
               <StatCard title="Amount Paid" value={`₹${stats.totalPaid}`} label="Verified Registry" icon={<Wallet />} color="bg-zinc-950" iconColor="text-green-500" />
               <StatCard title="Pending Balance" value={`₹${stats.totalPending}`} label="Action Required" icon={<TrendingUp />} color="bg-primary text-white" iconColor="text-white" />
-              <StatCard title="Settlement Status" value={stats.paidCount > 0 ? "Paid" : "Pending"} label={`${stats.paidCount} Cycles Cleared`} icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-blue-500" />
+              <StatCard title="Settlement Status" value={stats.totalPending === 0 ? "Paid" : "Pending"} label={`${stats.paidCount} Cycles Cleared`} icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-blue-500" />
            </div>
         ) : viewMode === 'ledger' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -324,7 +325,7 @@ export default function FeesPage() {
                     ) : students?.map((s) => {
                         const paid = ledgerMap[s.id]?.paid || 0;
                         const assigned = s.totalFee || 0;
-                        const isFull = paid >= assigned && assigned > 0;
+                        const isFull = assigned > 0 && paid >= assigned;
                         return (
                           <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
                             <TableCell className="px-10 py-8">
@@ -482,7 +483,6 @@ export default function FeesPage() {
         )}
       </div>
 
-      {/* Admin Edit Dialog */}
       <Dialog open={!!editingTx} onOpenChange={(open) => !open && setEditingTx(null)}>
         <DialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
           <DialogHeader>
