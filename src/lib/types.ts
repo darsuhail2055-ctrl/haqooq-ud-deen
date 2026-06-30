@@ -60,7 +60,7 @@ export interface AuditLog {
 }
 
 export interface AttendanceRecord {
-  id?: string;
+  id: string;
   studentId: string;
   studentName: string;
   rollNumber: string;
@@ -70,11 +70,15 @@ export interface AttendanceRecord {
   day: string;  // Monday, Tuesday, etc.
   month: string; // YYYY-MM
   year: string; // YYYY
-  time: string; // HH:mm
+  time: string; // HH:mm (Original marking time)
   status: 'Present' | 'Absent' | 'Late';
   markedBy: string;
   markedByName: string;
-  timestamp: string; // ISO String
+  timestamp: string; // Original ISO String
+  createdAt: string; // Immutable Creation Date
+  updatedAt?: string; // Last modification date
+  updatedBy?: string;
+  updatedByName?: string;
 }
 
 export interface FeeStructure {
@@ -100,6 +104,7 @@ export interface FeePayment {
   recordedBy: string;
   recordedByName: string;
   updatedAt: string; // ISO String
+  createdAt?: string;
   dueDate?: string;
 }
 

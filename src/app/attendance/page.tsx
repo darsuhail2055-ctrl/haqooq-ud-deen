@@ -33,6 +33,7 @@ export default function AttendancePage() {
   const [historyFilterType, setHistoryFilterType] = useState<'day' | 'month' | 'year' | 'all'>('month');
   
   const [attendance, setAttendance] = useState<Record<string, string>>({});
+  const [markTimes, setMarkTimes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -90,7 +91,6 @@ export default function AttendancePage() {
       } else if (historyFilterType === 'year') {
         q = query(q, where('year', '==', format(historyPeriod, "yyyy")));
       }
-      // If historyFilterType is 'all', we skip temporal where clauses
 
       q = query(q, orderBy('date', 'desc'));
       
@@ -153,13 +153,19 @@ export default function AttendancePage() {
     return { ...stats, rate };
   }, [records]);
 
+  const handleMarkAttendance = (studentId: string, status: 'Present' | 'Absent' | 'Late') => {
+    setAttendance(prev => ({ ...prev, [studentId]: status }));
+    // Capture individual mark time if not already captured in this session
+    if (!markTimes[studentId]) {
+      setMarkTimes(prev => ({ ...prev, [studentId]: new Date().toISOString() }));
+    }
+  };
+
   const handleSave = () => {
     if (!db || !isStaff || !profile) return;
     setSaving(true);
-    const now = new Date();
-    const time = format(now, "HH:mm");
-    const timestamp = now.toISOString();
-    const dayName = format(now, "EEEE");
+    
+    const dayName = format(date, "EEEE");
     const monthStr = format(date, "yyyy-MM");
     const yearStr = format(date, "yyyy");
 
@@ -167,24 +173,43 @@ export default function AttendancePage() {
       const student = students?.find(s => s.id === studentId);
       if (!student) return Promise.resolve();
 
-      const docId = `${dateStr}_${studentId}`;
+      const existingRecord = records?.find(r => r.studentId === studentId);
+      
+      // If status hasn't changed from what's in Firestore, skip to preserve original timestamps
+      if (existingRecord && existingRecord.status === status) return Promise.resolve();
+
+      const docId = existingRecord?.id || `${dateStr}_${studentId}`;
       const docRef = doc(db, 'attendance', docId);
-      const data: AttendanceRecord = {
-        studentId,
-        studentName: student.name,
-        rollNumber: student.rollNumber,
-        className: student.className,
-        gender: student.gender,
-        date: dateStr,
-        day: dayName,
-        month: monthStr,
-        year: yearStr,
-        time,
+      
+      const now = new Date();
+      const sessionMarkTime = markTimes[studentId] ? new Date(markTimes[studentId]) : now;
+
+      // Independent data payload
+      const data: Partial<AttendanceRecord> = {
         status: status as any,
-        markedBy: profile.id,
-        markedByName: profile.name,
-        timestamp
+        updatedAt: now.toISOString(),
+        updatedBy: profile.id,
+        updatedByName: profile.name,
       };
+
+      // Only set creation fields for completely new records
+      if (!existingRecord) {
+        data.id = docId;
+        data.studentId = studentId;
+        data.studentName = student.name;
+        data.rollNumber = student.rollNumber;
+        data.className = student.className;
+        data.gender = student.gender;
+        data.date = dateStr;
+        data.day = dayName;
+        data.month = monthStr;
+        data.year = yearStr;
+        data.time = format(sessionMarkTime, "HH:mm");
+        data.markedBy = profile.id;
+        data.markedByName = profile.name;
+        data.timestamp = sessionMarkTime.toISOString();
+        data.createdAt = sessionMarkTime.toISOString();
+      }
       
       return setDoc(docRef, data, { merge: true }).catch(async () => {
         errorEmitter.emit('permission-error', new FirestorePermissionError({
@@ -194,7 +219,8 @@ export default function AttendancePage() {
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Registry Synchronized", description: "Presence records saved permanently." });
+      toast({ title: "Registry Synchronized", description: "Independent presence records saved permanently." });
+      setMarkTimes({}); // Reset session times after successful save
     }).finally(() => setSaving(false));
   };
 
@@ -202,10 +228,11 @@ export default function AttendancePage() {
     if (!db || !isStaff || !profile || !editingStatus) return;
     setUpdatingRecord(true);
     
-    const docId = record.id || `${record.date}_${record.studentId}`;
+    const docId = record.id;
     const docRef = doc(db, 'attendance', docId);
     
     try {
+      // Independent update only affects status and audit fields
       await updateDoc(docRef, {
         status: editingStatus,
         updatedBy: profile.id,
@@ -430,7 +457,7 @@ export default function AttendancePage() {
                                         attendance[s.id] === st && st === 'Absent' && "bg-primary text-white shadow-lg shadow-primary/20 scale-110",
                                         attendance[s.id] === st && st === 'Late' && "bg-amber-600 text-white shadow-lg shadow-amber-600/20 scale-110"
                                       )}
-                                      onClick={() => setAttendance(p => ({ ...p, [s.id]: st }))}
+                                      onClick={() => handleMarkAttendance(s.id, st as any)}
                                     >{st[0]}</Button>
                                   ))}
                                 </div>
@@ -577,12 +604,12 @@ export default function AttendancePage() {
                               <div className="flex flex-col gap-1">
                                 <div className="flex items-center gap-2">
                                   <User size={12} className="text-primary opacity-40" />
-                                  <p className="text-[9px] font-black uppercase text-muted-foreground">{r.markedByName}</p>
+                                  <p className="text-[9px] font-black uppercase text-muted-foreground">Marked by {r.markedByName}</p>
                                 </div>
-                                {(r as any).updatedByName && (
+                                {r.updatedByName && (
                                   <div className="flex items-center gap-2 opacity-50">
                                     <Clock size={10} className="text-amber-500" />
-                                    <p className="text-[8px] font-black uppercase italic">Updated by {(r as any).updatedByName}</p>
+                                    <p className="text-[8px] font-black uppercase italic">Updated by {r.updatedByName}</p>
                                   </div>
                                 )}
                               </div>
@@ -672,4 +699,3 @@ export default function AttendancePage() {
     </DashboardLayout>
   );
 }
-
