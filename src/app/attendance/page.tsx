@@ -9,13 +9,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Filter, ShieldAlert } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Filter, ShieldAlert, Edit2, X, Save } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 import { format, addMonths, subMonths, addYears, subYears } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit } from 'firebase/firestore';
+import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit, updateDoc } from 'firebase/firestore';
 import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -40,6 +40,11 @@ export default function AttendancePage() {
   const [mode, setMode] = useState<'marking' | 'history'>('marking');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Present' | 'Absent' | 'Late'>('ALL');
   const [historyGenderFilter, setHistoryGenderFilter] = useState<'ALL' | 'Male' | 'Female'>('ALL');
+
+  // Edit History State
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [editingStatus, setEditingStatus] = useState<'Present' | 'Absent' | 'Late' | null>(null);
+  const [updatingRecord, setUpdatingRecord] = useState(false);
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -190,6 +195,33 @@ export default function AttendancePage() {
     Promise.all(promises).then(() => {
       toast({ title: "Registry Synchronized", description: "Presence records saved permanently." });
     }).finally(() => setSaving(false));
+  };
+
+  const handleUpdateRecord = async (record: AttendanceRecord) => {
+    if (!db || !isStaff || !profile || !editingStatus) return;
+    setUpdatingRecord(true);
+    
+    const docId = record.id || `${record.date}_${record.studentId}`;
+    const docRef = doc(db, 'attendance', docId);
+    
+    try {
+      await updateDoc(docRef, {
+        status: editingStatus,
+        updatedBy: profile.id,
+        updatedByName: profile.name,
+        updatedAt: new Date().toISOString()
+      });
+      
+      toast({ title: "Registry Adjusted", description: "Historical status updated successfully." });
+      setEditingRecordId(null);
+      setEditingStatus(null);
+    } catch (err) {
+      errorEmitter.emit('permission-error', new FirestorePermissionError({
+        path: docRef.path, operation: 'update'
+      }));
+    } finally {
+      setUpdatingRecord(false);
+    }
   };
 
   const handleDeleteRecord = (recordId: string) => {
@@ -490,7 +522,7 @@ export default function AttendancePage() {
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Attribution</TableHead>
-                          {isAdmin && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Authority</TableHead>}
+                          {isStaff && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Record Action</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -505,40 +537,104 @@ export default function AttendancePage() {
                               <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className} • {r.gender}</p>
                             </TableCell>
                             <TableCell>
-                              <Badge className={cn(
-                                "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl shadow-lg",
-                                r.status === 'Present' && "bg-green-600 shadow-green-600/20",
-                                r.status === 'Absent' && "bg-primary shadow-primary/20",
-                                r.status === 'Late' && "bg-amber-600 shadow-amber-600/20"
-                              )}>{r.status}</Badge>
+                              {editingRecordId === r.id ? (
+                                <Select value={editingStatus || r.status} onValueChange={(v: any) => setEditingStatus(v)}>
+                                  <SelectTrigger className="h-10 w-32 bg-white/5 border-white/10 rounded-xl text-white font-bold text-[10px]">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                                    <SelectItem value="Present">Present</SelectItem>
+                                    <SelectItem value="Absent">Absent</SelectItem>
+                                    <SelectItem value="Late">Late</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Badge className={cn(
+                                  "font-black text-white uppercase tracking-widest text-[9px] px-4 py-1.5 rounded-xl shadow-lg",
+                                  r.status === 'Present' && "bg-green-600 shadow-green-600/20",
+                                  r.status === 'Absent' && "bg-primary shadow-primary/20",
+                                  r.status === 'Late' && "bg-amber-600 shadow-amber-600/20"
+                                )}>{r.status}</Badge>
+                              )}
                             </TableCell>
                             <TableCell>
-                              <div className="flex items-center gap-2">
-                                <User size={12} className="text-primary opacity-40" />
-                                <p className="text-[9px] font-black uppercase text-muted-foreground">{r.markedByName}</p>
+                              <div className="flex flex-col gap-1">
+                                <div className="flex items-center gap-2">
+                                  <User size={12} className="text-primary opacity-40" />
+                                  <p className="text-[9px] font-black uppercase text-muted-foreground">{r.markedByName}</p>
+                                </div>
+                                {(r as any).updatedByName && (
+                                  <div className="flex items-center gap-2 opacity-50">
+                                    <Clock size={10} className="text-amber-500" />
+                                    <p className="text-[8px] font-black uppercase italic">Updated by {(r as any).updatedByName}</p>
+                                  </div>
+                                )}
                               </div>
                             </TableCell>
-                            {isAdmin && (
+                            {isStaff && (
                               <TableCell className="px-8 text-right">
-                                <AlertDialog>
-                                  <AlertDialogTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl opacity-0 group-hover:opacity-100 transition-opacity">
-                                      <Trash2 size={16} />
-                                    </Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
-                                    <AlertDialogHeader>
-                                      <AlertDialogTitle className="text-xl font-black text-white uppercase italic tracking-tighter">Purge Record?</AlertDialogTitle>
-                                      <AlertDialogDescription className="text-muted-foreground font-bold text-xs uppercase tracking-widest">
-                                        Irreversible removal of <strong>{r.studentName}</strong>'s registry entry for {r.date}.
-                                      </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl font-black uppercase text-[10px]">Abort</AlertDialogCancel>
-                                      <AlertDialogAction onClick={() => r.id && handleDeleteRecord(r.id)} className="bg-primary text-white rounded-xl font-black uppercase text-[10px]">Confirm Purge</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                  </AlertDialogContent>
-                                </AlertDialog>
+                                <div className="flex justify-end gap-2">
+                                  {editingRecordId === r.id ? (
+                                    <>
+                                      <Button 
+                                        size="icon" 
+                                        variant="default" 
+                                        className="h-10 w-10 rounded-xl bg-green-600 hover:bg-green-700 shadow-lg shadow-green-600/20"
+                                        disabled={updatingRecord}
+                                        onClick={() => handleUpdateRecord(r)}
+                                      >
+                                        {updatingRecord ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
+                                      </Button>
+                                      <Button 
+                                        size="icon" 
+                                        variant="ghost" 
+                                        className="h-10 w-10 rounded-xl text-muted-foreground hover:bg-white/10"
+                                        disabled={updatingRecord}
+                                        onClick={() => {
+                                          setEditingRecordId(null);
+                                          setEditingStatus(null);
+                                        }}
+                                      >
+                                        <X size={16} />
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Button 
+                                        variant="ghost" 
+                                        size="icon" 
+                                        className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl opacity-0 group-hover:opacity-100 transition-opacity"
+                                        onClick={() => {
+                                          setEditingRecordId(r.id || null);
+                                          setEditingStatus(r.status);
+                                        }}
+                                      >
+                                        <Edit2 size={16} />
+                                      </Button>
+                                      {isAdmin && (
+                                        <AlertDialog>
+                                          <AlertDialogTrigger asChild>
+                                            <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl opacity-0 group-hover:opacity-100 transition-opacity">
+                                              <Trash2 size={16} />
+                                            </Button>
+                                          </AlertDialogTrigger>
+                                          <AlertDialogContent className="bg-zinc-950 border-white/10 rounded-3xl text-white">
+                                            <AlertDialogHeader>
+                                              <AlertDialogTitle className="text-xl font-black text-white uppercase italic tracking-tighter">Purge Record?</AlertDialogTitle>
+                                              <AlertDialogDescription className="text-muted-foreground font-bold text-xs uppercase tracking-widest">
+                                                Irreversible removal of <strong>{r.studentName}</strong>'s registry entry for {r.date}.
+                                              </AlertDialogDescription>
+                                            </AlertDialogHeader>
+                                            <AlertDialogFooter>
+                                              <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl font-black uppercase text-[10px]">Abort</AlertDialogCancel>
+                                              <AlertDialogAction onClick={() => r.id && handleDeleteRecord(r.id)} className="bg-primary text-white rounded-xl font-black uppercase text-[10px]">Confirm Purge</AlertDialogAction>
+                                            </AlertDialogFooter>
+                                          </AlertDialogContent>
+                                        </AlertDialog>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
                               </TableCell>
                             )}
                           </TableRow>
