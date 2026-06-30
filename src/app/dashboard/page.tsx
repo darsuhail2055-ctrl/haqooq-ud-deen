@@ -1,7 +1,6 @@
-
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,15 +10,15 @@ import {
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Activity, RefreshCw, Wallet, 
   Clock, TrendingUp, Megaphone, Plus, User as UserIcon,
-  CheckCircle2, XCircle, AlertCircle, IndianRupee, CreditCard
+  CheckCircle2, XCircle, AlertCircle, IndianRupee
 } from 'lucide-react';
-import { collection, query, doc, where, setDoc, getDoc, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, query, doc, where, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, Notice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { UserAvatar } from '@/components/ui/user-avatar';
@@ -34,7 +33,7 @@ export default function Dashboard() {
   const [linkRollId, setLinkRollId] = useState('');
   const [isLinking, setIsLinking] = useState(false);
   
-  // Temporal data state handled via useEffect to prevent hydration errors
+  // Temporal state to prevent hydration mismatch
   const [todayDate, setTodayDate] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,7 +58,7 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Registry Query (Single Source for Pop and Fees)
+  // Unified Registry Query
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -73,7 +72,7 @@ export default function Dashboard() {
   
   const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
-  // Attendance Queries
+  // Today's Presence Query
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
@@ -87,36 +86,30 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Broadcasts
   const noticesQuery = useMemoFirebase(() => {
     if (!db) return null;
     return query(collection(db, 'notices'), orderBy('timestamp', 'desc'), limit(5));
   }, [db]);
   const { data: recentNotices } = useCollection<Notice>(noticesQuery);
 
-  // Combined Advanced Analytics (Population, Attendance, and Fees)
   const stats = useMemo(() => {
     const s = {
       total: registryList?.length || 0,
       boys: registryList?.filter(st => st.gender === 'Male').length || 0,
       girls: registryList?.filter(st => st.gender === 'Female').length || 0,
       
-      // Overall Presence
       present: presenceList?.filter(a => a.status === 'Present').length || 0,
       absent: presenceList?.filter(a => a.status === 'Absent').length || 0,
       late: presenceList?.filter(a => a.status === 'Late').length || 0,
 
-      // Boys Presence
       boysPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Male').length || 0,
       boysAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Male').length || 0,
       boysLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Male').length || 0,
 
-      // Girls Presence
       girlsPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Female').length || 0,
       girlsAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Female').length || 0,
       girlsLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Female').length || 0,
 
-      // --- FINANCIAL SETTLEMENTS (GENDER-WISE) ---
       overallTotalFee: 0,
       overallPaidFee: 0,
       overallPendingFee: 0,
@@ -130,8 +123,6 @@ export default function Dashboard() {
       girlsTotalFee: 0,
       girlsPaidFee: 0,
       girlsPendingFee: 0,
-
-      isInitial: !registryList && registryLoading
     };
     
     if (registryList) {
@@ -160,7 +151,7 @@ export default function Dashboard() {
     }
     
     return s;
-  }, [registryList, presenceList, registryLoading]);
+  }, [registryList, presenceList]);
 
   const handleLinkStudent = async () => {
     if (!db || !user || !linkRollId || !profileData) return;
@@ -212,13 +203,13 @@ export default function Dashboard() {
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-black text-white italic uppercase tracking-tighter leading-none">Institutional Cockpit</h1>
             <div className="flex items-center gap-3 text-primary text-[10px] font-black uppercase tracking-widest">
-              <Clock size={14} /> {format(new Date(), 'EEEE, MMM do yyyy')}
+              <Clock size={14} /> {todayDate ? format(new Date(), 'EEEE, MMM do yyyy') : 'Syncing Time...'}
             </div>
           </div>
           
           {isParent && (
             <Button onClick={() => setIsLinkDialogOpen(true)} className="bg-primary text-white h-14 px-10 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-2xl shadow-primary/40">
-              <Plus size={18} className="mr-2" /> Associate New scholar
+              <Plus size={18} className="mr-2" /> Associate New Scholar
             </Button>
           )}
         </div>
@@ -247,7 +238,7 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 👦 BOYS ATTENDANCE (SEPARATE SECTION) */}
+            {/* 👦 BOYS ATTENDANCE */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-blue-500" /> Boys Presence Monitoring</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -257,7 +248,7 @@ export default function Dashboard() {
               </div>
             </section>
 
-            {/* 👧 GIRLS ATTENDANCE (SEPARATE SECTION) */}
+            {/* 👧 GIRLS ATTENDANCE */}
             <section className="space-y-8">
               <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Activity className="text-pink-500" /> Girls Presence Monitoring</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -275,26 +266,6 @@ export default function Dashboard() {
                 <StatCard title="Total Pending" value={`₹${stats.overallPendingFee}`} label="Awaiting Settlement" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-primary" />
                 <StatCard title="Paid Scholars" value={stats.overallPaidCount.toString()} label="Settled Accounts" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
                 <StatCard title="Pending Scholars" value={stats.overallPendingCount.toString()} label="Active Debtors" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
-              </div>
-            </section>
-
-            {/* 👦 BOYS FEE (SEPARATE SECTION) */}
-            <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Wallet className="text-blue-500" /> Boys Financial Monitoring</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <StatCard title="Boys Paid" value={`₹${stats.boysPaidFee}`} label="Male Revenue" icon={<CheckCircle2 />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
-                <StatCard title="Boys Pending" value={`₹${stats.boysPendingFee}`} label="Male Awaiting" icon={<TrendingUp />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
-                <StatCard title="Boys Total Assigned" value={`₹${stats.boysTotalFee}`} label="Male Target" icon={<IndianRupee />} color="bg-blue-500/5 border-blue-500/20" iconColor="text-blue-500" />
-              </div>
-            </section>
-
-            {/* 👧 GIRLS FEE (SEPARATE SECTION) */}
-            <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Wallet className="text-pink-500" /> Girls Financial Monitoring</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <StatCard title="Girls Paid" value={`₹${stats.girlsPaidFee}`} label="Female Revenue" icon={<CheckCircle2 />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
-                <StatCard title="Girls Pending" value={`₹${stats.girlsPendingFee}`} label="Female Awaiting" icon={<TrendingUp />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
-                <StatCard title="Girls Total Assigned" value={`₹${stats.girlsTotalFee}`} label="Female Target" icon={<IndianRupee />} color="bg-pink-500/5 border-pink-500/20" iconColor="text-pink-500" />
               </div>
             </section>
 
@@ -352,14 +323,14 @@ export default function Dashboard() {
                 <div className="flex flex-col items-center justify-center py-32 bg-zinc-950/40 rounded-[3rem] border-2 border-dashed border-white/5 gap-6 text-center">
                   <ShieldAlert className="text-white/5" size={100} />
                   <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">No scholars associated with this registry.</p>
-                  <button onClick={() => setIsLinkDialogOpen(true)} className="rounded-xl border border-white/10 text-white font-black uppercase text-[10px] h-12 px-8 hover:bg-white/5 transition-colors">Enroll Scholar</button>
+                  <Button onClick={() => setIsLinkDialogOpen(true)} className="rounded-xl bg-primary text-white font-black uppercase text-[10px] h-12 px-8 hover:bg-primary/90 transition-colors">Enroll Scholar</Button>
                 </div>
               )}
             </section>
           </div>
         )}
 
-        {/* 📢 BROADCASTS SECTION */}
+        {/* 📢 BROADCASTS & SESSION */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
           <div className="lg:col-span-2 space-y-8">
             <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><Megaphone className="text-primary" /> Institutional Broadcasts</h2>
