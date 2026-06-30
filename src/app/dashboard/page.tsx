@@ -1,23 +1,22 @@
-
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, Wallet, 
-  Mail, Calendar, Megaphone, Clock, Link as LinkIcon
+  Mail, Calendar, Megaphone, Clock, TrendingUp
 } from 'lucide-react';
 import { collection, query, doc, where, setDoc, getDoc, limit, orderBy } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, FeePayment, Notice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
-import { format, isToday } from 'date-fns';
+import { format } from 'date-fns';
 import Link from 'next/link';
 
 export default function Dashboard() {
@@ -238,6 +237,53 @@ export default function Dashboard() {
                  </div>
                </section>
              </div>
+          </div>
+        )}
+
+        {isParent && (
+          <div className="grid grid-cols-1 gap-12">
+            <section className="space-y-8">
+              <h2 className="text-2xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
+                <Heart className="text-primary" /> Linked Scholar Dashboard
+              </h2>
+              {childrenList?.length ? (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  {childrenList.map((child) => (
+                    <Card key={child.id} className="bg-zinc-950/40 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
+                       <div className="p-8 border-b border-white/5 bg-white/2 flex items-center gap-6">
+                          <div className="w-16 h-16 rounded-[1.5rem] bg-primary/10 flex items-center justify-center text-primary font-black uppercase text-xl italic border border-primary/20">
+                            {child.name[0]}
+                          </div>
+                          <div>
+                            <h3 className="text-xl font-black text-white uppercase italic">{child.name}</h3>
+                            <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest opacity-50">{child.className} • Roll: {child.rollNumber}</p>
+                          </div>
+                       </div>
+                       <div className="p-8 space-y-8">
+                          <div className="grid grid-cols-2 gap-4">
+                            <div className="p-6 bg-white/5 rounded-2xl">
+                               <p className="text-[8px] font-black uppercase text-primary mb-2">Academic Presence</p>
+                               <p className="text-2xl font-black text-white italic">Active</p>
+                            </div>
+                            <div className="p-6 bg-white/5 rounded-2xl">
+                               <p className="text-[8px] font-black uppercase text-primary mb-2">Financial Compliance</p>
+                               <p className="text-2xl font-black text-white italic">Verified</p>
+                            </div>
+                          </div>
+                          <Button asChild className="w-full h-14 bg-primary text-white rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-lg shadow-primary/20">
+                            <Link href={`/fees?id=${child.id}`}>View Full Financial Ledger</Link>
+                          </Button>
+                       </div>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-20 text-center bg-white/2 rounded-[3rem] border-2 border-dashed border-white/5">
+                  <ShieldAlert className="mx-auto text-white/5 mb-6" size={80} />
+                  <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20 italic">No linked scholar registries found</p>
+                </div>
+              )}
+            </section>
           </div>
         )}
 

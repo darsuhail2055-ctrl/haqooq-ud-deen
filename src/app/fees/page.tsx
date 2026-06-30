@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -34,7 +33,6 @@ export default function FeesPage() {
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), 'yyyy-MM'));
   const [bulkSaving, setBulkSaving] = useState(false);
   const [localPayments, setLocalPayments] = useState<Record<string, Partial<FeePayment>>>({});
-  const [timedOut, setTimedOut] = useState(false);
   
   const [genderFilter, setGenderFilter] = useState<'all' | 'Male' | 'Female'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Paid' | 'Unpaid' | 'Partial'>('all');
@@ -144,11 +142,14 @@ export default function FeesPage() {
         recordedByName: profile.name,
         updatedAt: timestamp,
       };
-      return setDoc(docRef, payload, { merge: true }).catch(() => {
+      
+      // We initiate the write and handle errors via the central emitter
+      setDoc(docRef, payload, { merge: true }).catch(async () => {
         errorEmitter.emit('permission-error', new FirestorePermissionError({
           path: docRef.path, operation: 'write', requestResourceData: payload
         }));
       });
+      return Promise.resolve(); // Non-blocking approach
     });
 
     Promise.all(promises).then(() => {
@@ -278,7 +279,7 @@ export default function FeesPage() {
             )}
           </div>
           
-          <div className="p-0">
+          <CardContent className="p-0">
             {studentsLoading || paymentsLoading ? (
               <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
             ) : filteredStudents.length > 0 ? (
@@ -364,8 +365,8 @@ export default function FeesPage() {
                 <p className="font-black uppercase tracking-[0.2em]">No financial matches found</p>
               </div>
             )}
-          </div>
-        </CardContent>
+          </CardContent>
+        </Card>
       </div>
     </DashboardLayout>
   );
