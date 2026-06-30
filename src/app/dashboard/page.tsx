@@ -9,15 +9,18 @@ import { Badge } from '@/components/ui/badge';
 import { 
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Heart, PieChart, Activity, RefreshCw, Wallet, 
-  Mail, Calendar, Megaphone, Clock, TrendingUp, ChevronRight
+  Mail, Calendar, Megaphone, Clock, TrendingUp, ChevronRight, Plus, Link as LinkIcon
 } from 'lucide-react';
-import { collection, query, doc, where, setDoc, getDoc, limit, orderBy } from 'firebase/firestore';
+import { collection, query, doc, where, setDoc, getDoc, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, FeePayment, Notice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import Link from 'next/link';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 
 export default function Dashboard() {
   const { user, loading: userLoading } = useUser();
@@ -28,6 +31,9 @@ export default function Dashboard() {
   const [retryCount, setRetryCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [showTimeoutUI, setShowTimeoutUI] = useState(false);
+  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
+  const [linkRollId, setLinkRollId] = useState('');
+  const [isLinking, setIsLinking] = useState(false);
   
   const isRepairingRef = useRef(false);
   const todayDate = format(new Date(), 'yyyy-MM-dd');
@@ -163,6 +169,43 @@ export default function Dashboard() {
     });
   }, [user, db, toast]);
 
+  const handleLinkStudent = async () => {
+    if (!db || !user || !linkRollId || !profileData) return;
+    setIsLinking(true);
+    try {
+      const q = query(collection(db, 'students'), where('rollNumber', '==', linkRollId.toUpperCase()));
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        toast({ variant: "destructive", title: "Scholar Not Found", description: "Verify the Roll ID registry." });
+        return;
+      }
+
+      const student = snap.docs[0].data() as Student;
+      if (profileData.studentIds?.includes(student.id)) {
+        toast({ title: "Linkage Exists", description: "Identity already associated with your registry." });
+        return;
+      }
+
+      const batch = writeBatch(db);
+      const parentRef = doc(db, 'users', user.uid);
+      const studentRef = doc(db, 'students', student.id);
+      
+      const newStudentIds = [...(profileData.studentIds || []), student.id];
+      batch.update(parentRef, { studentIds: newStudentIds });
+      batch.update(studentRef, { parentId: user.uid });
+      
+      await batch.commit();
+      
+      toast({ title: "Identity Synchronized", description: `${student.name} linked to your account.` });
+      setLinkRollId('');
+      setIsLinkDialogOpen(false);
+    } catch (e) {
+      toast({ variant: "destructive", title: "Handshake Failed", description: "Could not link scholar." });
+    } finally {
+      setIsLinking(false);
+    }
+  };
+
   if (userLoading || (profileLoading && !showTimeoutUI)) {
     return <div className="flex flex-col items-center justify-center h-screen bg-black space-y-8 p-6"><Loader2 className="animate-spin text-primary" size={64} /><p className="text-[10px] font-black uppercase tracking-[0.5em] text-white animate-pulse">Establishing Identity Handshake...</p></div>;
   }
@@ -174,11 +217,45 @@ export default function Dashboard() {
   return (
     <DashboardLayout user={profileData as User}>
       <div className="space-y-10 pb-12">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-1">
             <h1 className="text-3xl md:text-4xl font-black text-white italic uppercase tracking-tighter">Institutional Cockpit</h1>
             <div className="flex items-center gap-3 text-primary text-[10px] font-black uppercase tracking-widest"><Clock size={14} /> {format(new Date(), 'EEEE, MMMM do yyyy')}</div>
           </div>
+          
+          {isParent && (
+            <Dialog open={isLinkDialogOpen} onOpenChange={setIsLinkDialogOpen}>
+              <DialogTrigger asChild>
+                <Button className="bg-primary text-white h-14 px-8 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20 hover:bg-primary/90 transition-all">
+                  <Plus size={18} className="mr-2" /> Link New Scholar
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-zinc-950 border-white/10 rounded-[2.5rem] text-white">
+                <DialogHeader className="pb-4">
+                  <DialogTitle className="text-2xl font-black uppercase italic tracking-tighter">Associate Scholar Identity</DialogTitle>
+                  <DialogDescription className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Enter the unique Roll ID of your ward to establish a secure link.</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-6 py-6">
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Scholar Roll ID</Label>
+                    <Input 
+                      placeholder="e.g. S-1234" 
+                      className="h-14 bg-white/5 border-white/10 rounded-2xl font-black text-white uppercase text-lg tracking-widest"
+                      value={linkRollId}
+                      onChange={(e) => setLinkRollId(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="ghost" onClick={() => setIsLinkDialogOpen(false)} className="font-black uppercase tracking-widest text-[10px] text-white">Abort</Button>
+                  <Button onClick={handleLinkStudent} disabled={isLinking} className="bg-primary text-white h-14 px-10 rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-xl shadow-primary/20">
+                    {isLinking ? <Loader2 className="animate-spin mr-2" /> : <LinkIcon size={16} className="mr-2" />}
+                    Confirm Linkage
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
 
         {isStaff && (
@@ -241,7 +318,7 @@ export default function Dashboard() {
                     <Card key={child.id} className="bg-zinc-950/40 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl border border-white/5 group hover:border-primary/20 transition-all">
                        <div className="p-8 border-b border-white/5 bg-white/2 flex items-center gap-6">
                           <div className="w-16 h-16 rounded-[1.5rem] bg-primary/10 flex items-center justify-center text-primary font-black uppercase text-xl italic border border-primary/20 group-hover:scale-110 transition-transform">
-                            {child.name[0]}
+                            {child.name?.[0] || 'S'}
                           </div>
                           <div className="flex-1">
                             <h3 className="text-xl font-black text-white uppercase italic">{child.name}</h3>
@@ -278,7 +355,7 @@ export default function Dashboard() {
               ) : (
                 <div className="py-24 text-center bg-white/2 rounded-[4rem] border-2 border-dashed border-white/5">
                   <ShieldAlert className="mx-auto text-white/5 mb-6" size={100} />
-                  <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20 italic">No linked scholar registries found. Contact Head Admin for linkage.</p>
+                  <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20 italic">No linked scholar registries found. Use the "Link New Scholar" button to associate your wards.</p>
                 </div>
               )}
             </section>

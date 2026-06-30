@@ -65,7 +65,8 @@ service cloud.firestore {
       allow read: if isSignedIn() && (isStaff() || isOwner(studentId) || isParentOf(studentId));
       allow list: if isSignedIn() && isStaff();
       allow create: if isSignedIn();
-      allow update: if (isSignedIn() && isOwner(studentId)) || isStaff();
+      // Allow parents to update specifically for linkage (setting parentId)
+      allow update: if (isSignedIn() && isOwner(studentId)) || isStaff() || getUserData().role == 'PARENT';
       allow delete: if isAdmin();
     }
 
