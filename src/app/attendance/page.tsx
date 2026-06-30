@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -9,13 +8,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Filter } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
-import { format, addMonths, subMonths } from 'date-fns';
+import { format, addMonths, subMonths, addYears, subYears } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { collection, doc, setDoc, query, where, deleteDoc, orderBy } from 'firebase/firestore';
+import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit } from 'firebase/firestore';
 import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -29,7 +28,9 @@ export default function AttendancePage() {
   const { toast } = useToast();
   
   const [date, setDate] = useState<Date>(new Date());
-  const [historyMonth, setHistoryMonth] = useState<Date>(new Date());
+  const [historyPeriod, setHistoryPeriod] = useState<Date>(new Date());
+  const [historyFilterType, setHistoryFilterType] = useState<'day' | 'month' | 'year'>('month');
+  
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('all');
@@ -62,26 +63,35 @@ export default function AttendancePage() {
   const { data: students, loading: loadingStudents } = useCollection<Student>(studentsQuery);
 
   const dateStr = format(date, "yyyy-MM-dd");
-  const historyMonthStr = format(historyMonth, "yyyy-MM");
   
   const recordsQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const attRef = collection(db, 'attendance');
     
     if (mode === 'marking') {
-      const q = query(attRef, where('date', '==', dateStr));
-      if (isStaff) return q;
-      if (isParent && profile.studentIds?.length) return query(q, where('studentId', 'in', profile.studentIds));
-      if (isStudent && user?.uid) return query(q, where('studentId', '==', user?.uid));
-      return null;
+      let q = query(attRef, where('date', '==', dateStr));
+      if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
+      if (isStudent && user?.uid) q = query(q, where('studentId', '==', user?.uid));
+      return q;
     } else {
-      const q = query(attRef, where('month', '==', historyMonthStr), orderBy('date', 'desc'));
-      if (isStaff) return q;
-      if (isParent && profile.studentIds?.length) return query(q, where('studentId', 'in', profile.studentIds));
-      if (isStudent && user?.uid) return query(q, where('studentId', '==', user?.uid));
-      return null;
+      let q = query(attRef);
+      
+      if (historyFilterType === 'day') {
+        q = query(q, where('date', '==', format(historyPeriod, "yyyy-MM-dd")));
+      } else if (historyFilterType === 'month') {
+        q = query(q, where('month', '==', format(historyPeriod, "yyyy-MM")));
+      } else {
+        q = query(q, where('year', '==', format(historyPeriod, "yyyy")));
+      }
+
+      q = query(q, orderBy('date', 'desc'));
+      
+      if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
+      if (isStudent && user?.uid) q = query(q, where('studentId', '==', user?.uid));
+      
+      return query(q, limit(500));
     }
-  }, [db, !!profile, dateStr, historyMonthStr, isStaff, isParent, isStudent, user?.uid, mode]);
+  }, [db, !!profile, dateStr, historyPeriod, historyFilterType, mode, isStaff, isParent, isStudent, user?.uid]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
 
@@ -186,6 +196,16 @@ export default function AttendancePage() {
       .catch(() => toast({ variant: "destructive", title: "Purge Failed" }));
   };
 
+  const adjustHistoryPeriod = (direction: 'prev' | 'next') => {
+    if (historyFilterType === 'day') {
+      setHistoryPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1)); // Simplified for day
+    } else if (historyFilterType === 'month') {
+      setHistoryPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1));
+    } else {
+      setHistoryPeriod(prev => direction === 'prev' ? subYears(prev, 1) : addYears(prev, 1));
+    }
+  };
+
   if (userLoading || profileLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black text-white gap-8 p-10 text-center">
@@ -218,7 +238,8 @@ export default function AttendancePage() {
             >
               <History size={16} className="mr-2" /> History Ledger
             </Button>
-            {mode === 'marking' ? (
+            
+            {mode === 'marking' && (
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-[240px] justify-start h-12 bg-white/5 border-white/10 rounded-2xl font-black uppercase text-[10px] text-white">
@@ -230,19 +251,58 @@ export default function AttendancePage() {
                   <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus className="bg-black text-white" />
                 </PopoverContent>
               </Popover>
-            ) : (
-              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-2xl px-2 h-12">
-                <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryMonth(subMonths(historyMonth, 1))}>
-                  <ChevronLeft size={20} />
-                </Button>
-                <span className="text-[10px] font-black uppercase text-white px-4">{format(historyMonth, "MMMM yyyy")}</span>
-                <Button variant="ghost" size="icon" className="text-primary" onClick={() => setHistoryMonth(addMonths(historyMonth, 1))}>
-                  <ChevronRight size={20} />
-                </Button>
-              </div>
             )}
           </div>
         </div>
+
+        {mode === 'history' && (
+          <div className="flex flex-wrap items-center gap-4 bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5">
+            <div className="flex items-center gap-2 bg-white/5 p-1 rounded-2xl">
+              <Button 
+                variant={historyFilterType === 'day' ? 'default' : 'ghost'} 
+                className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
+                onClick={() => setHistoryFilterType('day')}
+              >Day</Button>
+              <Button 
+                variant={historyFilterType === 'month' ? 'default' : 'ghost'} 
+                className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
+                onClick={() => setHistoryFilterType('month')}
+              >Month</Button>
+              <Button 
+                variant={historyFilterType === 'year' ? 'default' : 'ghost'} 
+                className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
+                onClick={() => setHistoryFilterType('year')}
+              >Year</Button>
+            </div>
+
+            <div className="flex-1 flex items-center justify-center gap-4">
+              <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustHistoryPeriod('prev')}>
+                <ChevronLeft size={24} />
+              </Button>
+              
+              {historyFilterType === 'day' ? (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" className="h-12 px-8 font-black uppercase text-[11px] text-white tracking-widest">
+                      {format(historyPeriod, "MMMM d, yyyy")}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0 bg-black border-white/10">
+                    <Calendar mode="single" selected={historyPeriod} onSelect={(d) => d && setHistoryPeriod(d)} />
+                  </PopoverContent>
+                </Popover>
+              ) : (
+                <span className="text-[11px] font-black uppercase text-white tracking-widest">
+                  {historyFilterType === 'month' ? format(historyPeriod, "MMMM yyyy") : format(historyPeriod, "yyyy")}
+                </span>
+              )}
+
+              <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustHistoryPeriod('next')}>
+                <ChevronRight size={24} />
+              </Button>
+            </div>
+          </div>
+        )}
 
         {mode === 'marking' ? (
           <Tabs defaultValue="all" onValueChange={setActiveTab} className="w-full">
@@ -347,7 +407,7 @@ export default function AttendancePage() {
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
               <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Monthly Integrity</p>
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Registry Integrity</p>
                 <p className="text-3xl font-black text-green-500 italic">{historyStats.rate}%</p>
               </Card>
               <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
@@ -366,7 +426,7 @@ export default function AttendancePage() {
 
             <div className="flex flex-col md:flex-row gap-6 items-end justify-between bg-zinc-950/60 p-8 border border-white/5 rounded-[2.5rem]">
               <div className="flex-1 w-full space-y-4">
-                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Historical Filter</p>
+                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Historical Search</p>
                 <div className="relative">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                   <Input 
@@ -398,12 +458,12 @@ export default function AttendancePage() {
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
                   <FileText size={24} className="text-primary" /> Permanent History Ledger
                 </CardTitle>
-                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Audit-ready temporal logs for {format(historyMonth, "MMMM yyyy")}</CardDescription>
+                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Audit-ready temporal logs for selection</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingRecords ? (
                   <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
-                ) : (
+                ) : filteredHistory.length > 0 ? (
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader className="bg-white/5">
@@ -416,7 +476,7 @@ export default function AttendancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {filteredHistory?.map((r) => (
+                        {filteredHistory.map((r) => (
                           <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors group">
                             <TableCell className="px-8 py-6">
                               <p className="font-black text-white uppercase italic text-sm">{r.date}</p>
@@ -467,6 +527,11 @@ export default function AttendancePage() {
                         ))}
                       </TableBody>
                     </Table>
+                  </div>
+                ) : (
+                  <div className="py-32 text-center">
+                    <History size={64} className="mx-auto text-white/5 mb-6" />
+                    <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No matching historical logs found</p>
                   </div>
                 )}
               </CardContent>

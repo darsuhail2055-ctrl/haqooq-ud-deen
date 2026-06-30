@@ -12,16 +12,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   CreditCard, Loader2, Search, 
   CheckCircle2, Wallet, TrendingUp,
-  Save, Info, Clock
+  Save, Info, Clock, ChevronLeft, ChevronRight, Filter
 } from 'lucide-react';
-import { collection, doc, setDoc, query, where } from 'firebase/firestore';
+import { collection, doc, setDoc, query, where, limit, orderBy } from 'firebase/firestore';
 import { FeePayment, User, Student } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
+import { format, addMonths, subMonths, addYears, subYears } from 'date-fns';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { useRouter } from 'next/navigation';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
 
 export default function FeesPage() {
   const { user, loading: userLoading } = useUser();
@@ -30,7 +32,9 @@ export default function FeesPage() {
   const { toast } = useToast();
   
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState(format(new Date(), 'yyyy-MM'));
+  const [filterPeriod, setFilterPeriod] = useState<Date>(new Date());
+  const [filterType, setFilterType] = useState<'day' | 'month' | 'year'>('month');
+  
   const [bulkSaving, setBulkSaving] = useState(false);
   const [localPayments, setLocalPayments] = useState<Record<string, Partial<FeePayment>>>({});
   
@@ -61,15 +65,23 @@ export default function FeesPage() {
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
 
   const paymentsQuery = useMemoFirebase(() => {
-    if (!db || !profile || !selectedMonth) return null;
+    if (!db || !profile) return null;
     const paymentsRef = collection(db, 'payments');
-    const baseQuery = query(paymentsRef, where('month', '==', selectedMonth));
+    let q = query(paymentsRef);
     
-    if (isStaff) return baseQuery;
-    if (isStudent && user?.uid) return query(baseQuery, where('studentId', '==', user.uid));
-    if (isParent && profile.studentIds?.length) return query(baseQuery, where('studentId', 'in', profile.studentIds));
-    return null;
-  }, [db, !!profile, isStaff, isStudent, isParent, user?.uid, selectedMonth]);
+    if (filterType === 'day') {
+      q = query(q, where('datePaid', '==', format(filterPeriod, 'yyyy-MM-dd')));
+    } else if (filterType === 'month') {
+      q = query(q, where('month', '==', format(filterPeriod, 'yyyy-MM')));
+    } else {
+      q = query(q, where('year', '==', format(filterPeriod, 'yyyy')));
+    }
+    
+    if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
+    if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
+    
+    return query(q, limit(500));
+  }, [db, !!profile, isStudent, isParent, user?.uid, filterPeriod, filterType]);
 
   const { data: currentPayments, loading: paymentsLoading } = useCollection<FeePayment>(paymentsQuery);
 
@@ -120,11 +132,13 @@ export default function FeesPage() {
     const now = new Date();
     const timestamp = now.toISOString();
     const timePaid = format(now, "HH:mm");
-    const datePaid = format(now, "yyyy-MM-dd");
+    const datePaid = format(filterPeriod, "yyyy-MM-dd");
+    const monthPaid = format(filterPeriod, "yyyy-MM");
+    const yearPaid = format(filterPeriod, "yyyy");
 
     const promises = students.map(s => {
       const payment = localPayments[s.id] || {};
-      const paymentId = `p_${s.id}_${selectedMonth}`;
+      const paymentId = `p_${s.id}_${monthPaid}_${datePaid}`;
       const docRef = doc(db, 'payments', paymentId);
       const payload: FeePayment = {
         id: paymentId, 
@@ -132,7 +146,8 @@ export default function FeesPage() {
         studentName: s.name, 
         rollNumber: s.rollNumber,
         className: s.className,
-        month: selectedMonth, 
+        month: monthPaid, 
+        year: yearPaid,
         amountExpected: BASE_FEE, 
         amountPaid: payment.amountPaid || 0,
         status: payment.status || 'Unpaid', 
@@ -143,13 +158,11 @@ export default function FeesPage() {
         updatedAt: timestamp,
       };
       
-      // We initiate the write and handle errors via the central emitter
-      setDoc(docRef, payload, { merge: true }).catch(async () => {
+      return setDoc(docRef, payload, { merge: true }).catch(async () => {
         errorEmitter.emit('permission-error', new FirestorePermissionError({
           path: docRef.path, operation: 'write', requestResourceData: payload
         }));
       });
-      return Promise.resolve(); // Non-blocking approach
     });
 
     Promise.all(promises).then(() => {
@@ -157,8 +170,18 @@ export default function FeesPage() {
     }).finally(() => setBulkSaving(false));
   };
 
+  const adjustPeriod = (direction: 'prev' | 'next') => {
+    if (filterType === 'day') {
+      setFilterPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1));
+    } else if (filterType === 'month') {
+      setFilterPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1));
+    } else {
+      setFilterPeriod(prev => direction === 'prev' ? subYears(prev, 1) : addYears(prev, 1));
+    }
+  };
+
   const detailedStats = useMemo(() => {
-    if (!students || !isStaff) return null;
+    if (!students) return null;
     const paymentMap = new Map();
     currentPayments?.forEach(p => paymentMap.set(p.studentId, p));
 
@@ -182,7 +205,7 @@ export default function FeesPage() {
     });
 
     return stats;
-  }, [students, currentPayments, isStaff]);
+  }, [students, currentPayments]);
 
   const filteredStudents = (students || []).filter(s => {
     const matchesSearch = (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -215,12 +238,6 @@ export default function FeesPage() {
           </div>
           
           <div className="flex flex-wrap gap-4">
-            <Input 
-              type="month" 
-              value={selectedMonth} 
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="w-48 bg-white/5 border-white/10 rounded-2xl h-12 font-black uppercase text-[10px] text-white"
-            />
             {isHeadAdmin && (
               <Button onClick={handleBulkSync} disabled={bulkSaving} className="bg-primary hover:bg-primary/90 h-12 rounded-2xl font-black uppercase text-[10px] tracking-widest px-8 shadow-xl shadow-primary/20">
                 {bulkSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" size={16} />}
@@ -230,12 +247,61 @@ export default function FeesPage() {
           </div>
         </div>
 
-        {isStaff && detailedStats && (
+        <div className="bg-zinc-950/60 p-8 rounded-[2.5rem] border border-white/5 space-y-8 shadow-2xl">
+          <div className="flex flex-wrap items-center gap-6 justify-between">
+             <div className="flex items-center gap-2 bg-white/5 p-1.5 rounded-2xl">
+                <Button 
+                  variant={filterType === 'day' ? 'default' : 'ghost'} 
+                  className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
+                  onClick={() => setFilterType('day')}
+                >Day</Button>
+                <Button 
+                  variant={filterType === 'month' ? 'default' : 'ghost'} 
+                  className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
+                  onClick={() => setFilterType('month')}
+                >Month</Button>
+                <Button 
+                  variant={filterType === 'year' ? 'default' : 'ghost'} 
+                  className="h-10 rounded-xl px-4 font-black uppercase text-[9px] tracking-widest"
+                  onClick={() => setFilterType('year')}
+                >Year</Button>
+             </div>
+
+             <div className="flex items-center gap-4">
+                <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustPeriod('prev')}>
+                  <ChevronLeft size={24} />
+                </Button>
+                
+                {filterType === 'day' ? (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="h-12 px-6 bg-white/5 border-white/10 rounded-xl text-white font-black uppercase text-[10px]">
+                        {format(filterPeriod, "MMMM d, yyyy")}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0 bg-black border-white/10">
+                      <Calendar mode="single" selected={filterPeriod} onSelect={(d) => d && setFilterPeriod(d)} />
+                    </PopoverContent>
+                  </Popover>
+                ) : (
+                  <span className="text-[11px] font-black uppercase text-white tracking-widest">
+                    {filterType === 'month' ? format(filterPeriod, "MMMM yyyy") : format(filterPeriod, "yyyy")}
+                  </span>
+                )}
+
+                <Button variant="ghost" size="icon" className="text-primary h-12 w-12 rounded-2xl" onClick={() => adjustPeriod('next')}>
+                  <ChevronRight size={24} />
+                </Button>
+             </div>
+          </div>
+        </div>
+
+        {detailedStats && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <StatCard title="Collected" value={`₹${detailedStats.global.collected}`} label="Total Audit" icon={<TrendingUp />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
-            <StatCard title="Outstanding" value={`₹${detailedStats.global.pending}`} label="Total Audit" icon={<Wallet />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
-            <StatCard title="Settled Units" value={detailedStats.global.paid.toString()} label="Total Audit" icon={<CheckCircle2 />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
-            <StatCard title="Compliance" value={`${Math.round((detailedStats.global.paid / (students?.length || 1)) * 100)}%`} label="Total Audit" icon={<CreditCard />} color="bg-primary text-white" />
+            <StatCard title="Collected" value={`₹${detailedStats.global.collected}`} label="Filtered Audit" icon={<TrendingUp />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
+            <StatCard title="Outstanding" value={`₹${detailedStats.global.pending}`} label="Filtered Audit" icon={<Wallet />} color="bg-zinc-950/40 border-white/5" iconColor="text-primary" />
+            <StatCard title="Settled Units" value={detailedStats.global.paid.toString()} label="Filtered Audit" icon={<CheckCircle2 />} color="bg-zinc-950/40 border-white/5" iconColor="text-green-500" />
+            <StatCard title="Compliance" value={`${Math.round((detailedStats.global.paid / (students?.length || 1)) * 100)}%`} label="Filtered Audit" icon={<CreditCard />} color="bg-primary text-white" />
           </div>
         )}
 

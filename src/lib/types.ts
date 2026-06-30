@@ -1,4 +1,3 @@
-
 export type Role = 'PRIMARY_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT';
 
 export type UserStatus = 'Active' | 'Inactive';
@@ -92,6 +91,7 @@ export interface FeePayment {
   rollNumber: string;
   className: string;
   month: string; // e.g., "2024-03"
+  year?: string; // YYYY
   amountExpected: number;
   amountPaid: number;
   status: 'Paid' | 'Unpaid' | 'Partial';
