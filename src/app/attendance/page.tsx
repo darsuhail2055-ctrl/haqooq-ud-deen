@@ -263,10 +263,12 @@ export default function AttendancePage() {
         {mode === 'marking' ? (
           <div className="space-y-8 animate-in fade-in duration-500">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <Tabs value={activeTab} onValueChange={setActiveTab} className="bg-white/5 border border-white/10 h-16 rounded-[1.5rem] p-1 flex gap-1 w-full lg:w-auto overflow-x-auto">
-                <TabsTrigger value="all" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">All Scholars</TabsTrigger>
-                <TabsTrigger value="boys" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">Boys</TabsTrigger>
-                <TabsTrigger value="girls" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">Girls</TabsTrigger>
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full lg:w-auto">
+                <TabsList className="bg-white/5 border border-white/10 h-16 rounded-[1.5rem] p-1 flex gap-1 w-full overflow-x-auto">
+                  <TabsTrigger value="all" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">All Scholars</TabsTrigger>
+                  <TabsTrigger value="boys" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">Boys</TabsTrigger>
+                  <TabsTrigger value="girls" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">Girls</TabsTrigger>
+                </TabsList>
               </Tabs>
               <div className="relative w-full max-w-md">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
