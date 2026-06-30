@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   Loader2, Search, Wallet, Save, TrendingUp, 
   CheckCircle2, IndianRupee, History, ClipboardList, 
-  ArrowUpRight, Trash2, Calendar
+  ArrowUpRight, Trash2, Calendar, Filter, Users, XCircle
 } from 'lucide-react';
 import { collection, doc, writeBatch, query, where, orderBy, limit, deleteDoc } from 'firebase/firestore';
 import { User, Student, NotificationRecord, FeeTransaction } from '@/lib/types';
@@ -36,6 +36,7 @@ export default function FeesPage() {
   const [localChanges, setLocalChanges] = useState<Record<string, { totalFee: number, paidFee: number }>>({});
   const [genderFilter, setGenderFilter] = useState<'all' | 'Male' | 'Female'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Paid' | 'Unpaid' | 'Partial'>('all');
+  const [classFilter, setClassFilter] = useState<string>('all');
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -70,10 +71,15 @@ export default function FeesPage() {
     if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
     if (isStudent && user?.uid) q = query(q, where('studentId', '==', user.uid));
     
-    return query(q, limit(200));
+    return query(q, limit(500));
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(historyQuery);
+
+  const classes = useMemo(() => {
+    if (!students) return [];
+    return Array.from(new Set(students.map(s => s.className))).sort();
+  }, [students]);
 
   const handleUpdateLocal = (studentId: string, field: 'totalFee' | 'paidFee', value: number) => {
     if (!isHeadAdmin) return;
@@ -177,7 +183,11 @@ export default function FeesPage() {
 
   // --- ANALYTICS CALCULATIONS ---
   const stats = useMemo(() => {
-    const s = { total: 0, collected: 0, pending: 0, boysPaid: 0, girlsPaid: 0, boysPending: 0, girlsPending: 0 };
+    const s = { 
+      total: 0, collected: 0, pending: 0, 
+      boysPaid: 0, girlsPaid: 0, boysPending: 0, girlsPending: 0,
+      paidCount: 0, pendingCount: 0 
+    };
     if (!students) return s;
     students.forEach(student => {
       const changes = localChanges[student.id] || {};
@@ -188,6 +198,9 @@ export default function FeesPage() {
       s.total += total;
       s.collected += paid;
       s.pending += pending;
+
+      if (paid >= total && total > 0) s.paidCount++;
+      else s.pendingCount++;
 
       if (student.gender === 'Male') {
         s.boysPaid += paid;
@@ -212,10 +225,11 @@ export default function FeesPage() {
                           s.rollNumber?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesGender = genderFilter === 'all' || s.gender === genderFilter;
       const matchesStatus = statusFilter === 'all' || status === statusFilter;
+      const matchesClass = classFilter === 'all' || s.className === classFilter;
       
-      return matchesSearch && matchesGender && matchesStatus;
+      return matchesSearch && matchesGender && matchesStatus && matchesClass;
     });
-  }, [students, localChanges, searchTerm, genderFilter, statusFilter]);
+  }, [students, localChanges, searchTerm, genderFilter, statusFilter, classFilter]);
 
   const filteredHistory = useMemo(() => {
     if (!historyRecords) return [];
@@ -224,9 +238,21 @@ export default function FeesPage() {
                           tx.rollNumber?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesGender = genderFilter === 'all' || tx.gender === genderFilter;
       const matchesStatus = statusFilter === 'all' || tx.status === statusFilter;
-      return matchesSearch && matchesGender && matchesStatus;
+      const matchesClass = classFilter === 'all' || tx.className === classFilter;
+      return matchesSearch && matchesGender && matchesStatus && matchesClass;
     });
-  }, [historyRecords, searchTerm, genderFilter, statusFilter]);
+  }, [historyRecords, searchTerm, genderFilter, statusFilter, classFilter]);
+
+  const historyStats = useMemo(() => {
+    const h = { totalCollected: 0, boysCollected: 0, girlsCollected: 0, txCount: 0 };
+    filteredHistory.forEach(tx => {
+      h.totalCollected += tx.amountPaid;
+      if (tx.gender === 'Male') h.boysCollected += tx.amountPaid;
+      else h.girlsCollected += tx.amountPaid;
+      h.txCount++;
+    });
+    return h;
+  }, [filteredHistory]);
 
   if (userLoading || profileLoading) {
     return (
@@ -257,46 +283,81 @@ export default function FeesPage() {
 
         {/* --- DYNAMIC ANALYTICS SUITE --- */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in fade-in duration-700">
-           <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-primary/30 transition-all">
-              <p className="text-[9px] font-black uppercase text-muted-foreground mb-4 tracking-widest italic flex items-center gap-2"><Wallet size={12} className="text-primary" /> Institutional Revenue</p>
-              <div className="space-y-2">
-                <p className="text-[8px] font-black text-white/40 uppercase">Total Collected</p>
-                <p className="text-4xl font-black text-white italic tracking-tighter leading-none group-hover:text-primary transition-colors">₹{stats.collected}</p>
-              </div>
-           </Card>
-           <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-primary/30 transition-all">
-              <p className="text-[9px] font-black uppercase text-muted-foreground mb-4 tracking-widest italic flex items-center gap-2"><TrendingUp size={12} className="text-primary" /> Active Debt</p>
-              <div className="space-y-2">
-                 <p className="text-[8px] font-black text-white/40 uppercase">Awaiting Settlement</p>
-                 <p className="text-4xl font-black text-primary italic tracking-tighter leading-none">₹{stats.pending}</p>
-              </div>
-           </Card>
-           <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-blue-500/30 transition-all">
-              <p className="text-[9px] font-black uppercase text-blue-500 mb-4 tracking-widest italic flex items-center gap-2"><IndianRupee size={12} /> Boys Financial Status</p>
-              <div className="grid grid-cols-2 gap-4">
-                 <div>
-                    <p className="text-[7px] font-black text-white/30 uppercase mb-1">Paid</p>
-                    <p className="text-xl font-black text-blue-500 italic tracking-tighter">₹{stats.boysPaid}</p>
-                 </div>
-                 <div>
-                    <p className="text-[7px] font-black text-white/30 uppercase mb-1">Pending</p>
-                    <p className="text-xl font-black text-white/60 italic tracking-tighter">₹{stats.boysPending}</p>
-                 </div>
-              </div>
-           </Card>
-           <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-pink-500/30 transition-all">
-              <p className="text-[9px] font-black uppercase text-pink-500 mb-4 tracking-widest italic flex items-center gap-2"><IndianRupee size={12} /> Girls Financial Status</p>
-              <div className="grid grid-cols-2 gap-4">
-                 <div>
-                    <p className="text-[7px] font-black text-white/30 uppercase mb-1">Paid</p>
-                    <p className="text-xl font-black text-pink-500 italic tracking-tighter">₹{stats.girlsPaid}</p>
-                 </div>
-                 <div>
-                    <p className="text-[7px] font-black text-white/30 uppercase mb-1">Pending</p>
-                    <p className="text-xl font-black text-white/60 italic tracking-tighter">₹{stats.girlsPending}</p>
-                 </div>
-              </div>
-           </Card>
+           {viewMode === 'ledger' ? (
+             <>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-primary/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-4 tracking-widest italic flex items-center gap-2"><Wallet size={12} className="text-primary" /> Global Collection</p>
+                  <div className="space-y-2">
+                    <p className="text-[8px] font-black text-white/40 uppercase">Total Received</p>
+                    <p className="text-4xl font-black text-white italic tracking-tighter leading-none group-hover:text-primary transition-colors">₹{stats.collected}</p>
+                  </div>
+                </Card>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-primary/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-4 tracking-widest italic flex items-center gap-2"><TrendingUp size={12} className="text-primary" /> Active Debt</p>
+                  <div className="space-y-2">
+                    <p className="text-[8px] font-black text-white/40 uppercase">Awaiting Settlement</p>
+                    <p className="text-4xl font-black text-primary italic tracking-tighter leading-none">₹{stats.pending}</p>
+                  </div>
+                </Card>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-blue-500/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-blue-500 mb-4 tracking-widest italic flex items-center gap-2"><IndianRupee size={12} /> Boys Financial Status</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <p className="text-[7px] font-black text-white/30 uppercase mb-1">Paid</p>
+                        <p className="text-xl font-black text-blue-500 italic tracking-tighter">₹{stats.boysPaid}</p>
+                    </div>
+                    <div>
+                        <p className="text-[7px] font-black text-white/30 uppercase mb-1">Pending</p>
+                        <p className="text-xl font-black text-white/60 italic tracking-tighter">₹{stats.boysPending}</p>
+                    </div>
+                  </div>
+                </Card>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-pink-500/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-pink-500 mb-4 tracking-widest italic flex items-center gap-2"><IndianRupee size={12} /> Girls Financial Status</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <p className="text-[7px] font-black text-white/30 uppercase mb-1">Paid</p>
+                        <p className="text-xl font-black text-pink-500 italic tracking-tighter">₹{stats.girlsPaid}</p>
+                    </div>
+                    <div>
+                        <p className="text-[7px] font-black text-white/30 uppercase mb-1">Pending</p>
+                        <p className="text-xl font-black text-white/60 italic tracking-tighter">₹{stats.girlsPending}</p>
+                    </div>
+                  </div>
+                </Card>
+             </>
+           ) : (
+             <>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-primary/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-4 tracking-widest italic flex items-center gap-2"><History size={12} className="text-primary" /> Audit Summary</p>
+                  <div className="space-y-2">
+                    <p className="text-[8px] font-black text-white/40 uppercase">Transactions Shown</p>
+                    <p className="text-4xl font-black text-white italic tracking-tighter leading-none group-hover:text-primary transition-colors">{historyStats.txCount}</p>
+                  </div>
+                </Card>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-primary/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-4 tracking-widest italic flex items-center gap-2"><Wallet size={12} className="text-primary" /> Total Flow</p>
+                  <div className="space-y-2">
+                    <p className="text-[8px] font-black text-white/40 uppercase">Amount Processed</p>
+                    <p className="text-4xl font-black text-primary italic tracking-tighter leading-none">₹{historyStats.totalCollected}</p>
+                  </div>
+                </Card>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-blue-500/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-blue-500 mb-4 tracking-widest italic flex items-center gap-2"><IndianRupee size={12} /> Boys Audit</p>
+                  <div className="space-y-2">
+                    <p className="text-[8px] font-black text-white/40 uppercase">Male Collection</p>
+                    <p className="text-4xl font-black text-blue-500 italic tracking-tighter">₹{historyStats.boysCollected}</p>
+                  </div>
+                </Card>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-8 border shadow-2xl group hover:border-pink-500/30 transition-all">
+                  <p className="text-[9px] font-black uppercase text-pink-500 mb-4 tracking-widest italic flex items-center gap-2"><IndianRupee size={12} /> Girls Audit</p>
+                  <div className="space-y-2">
+                    <p className="text-[8px] font-black text-white/40 uppercase">Female Collection</p>
+                    <p className="text-4xl font-black text-pink-500 italic tracking-tighter">₹{historyStats.girlsCollected}</p>
+                  </div>
+                </Card>
+             </>
+           )}
         </div>
 
         {/* --- COMMAND FILTER BAR --- */}
@@ -304,21 +365,30 @@ export default function FeesPage() {
           <div className="flex flex-wrap items-center gap-8 justify-between">
              <div className="relative w-full sm:w-80">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-                <Input placeholder="Filter registry by identity..." className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-sm font-bold text-white" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                <Input placeholder="Filter by identity..." className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-sm font-bold text-white" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
              </div>
              <div className="flex flex-wrap items-center gap-4">
+                <Select value={classFilter} onValueChange={setClassFilter}>
+                  <SelectTrigger className="w-36 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-black uppercase text-[9px] tracking-widest">
+                    <SelectValue placeholder="Grade" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                    <SelectItem value="all">All Grades</SelectItem>
+                    {classes.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  </SelectContent>
+                </Select>
                 <Select value={genderFilter} onValueChange={(v: any) => setGenderFilter(v)}>
-                  <SelectTrigger className="w-40 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-black uppercase text-[9px] tracking-widest">
+                  <SelectTrigger className="w-32 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-black uppercase text-[9px] tracking-widest">
                     <SelectValue placeholder="Gender" />
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-white/10 text-white">
-                    <SelectItem value="all">All Genders</SelectItem>
+                    <SelectItem value="all">All</SelectItem>
                     <SelectItem value="Male">Boys</SelectItem>
                     <SelectItem value="Female">Girls</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
-                  <SelectTrigger className="w-40 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-black uppercase text-[9px] tracking-widest">
+                  <SelectTrigger className="w-36 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-black uppercase text-[9px] tracking-widest">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-white/10 text-white">
@@ -429,7 +499,7 @@ export default function FeesPage() {
                 <CardTitle className="text-xl font-black text-white uppercase italic tracking-tighter flex items-center gap-4">
                   <History className="text-primary" size={24} /> Institutional Audit History
                 </CardTitle>
-                <CardDescription className="text-[10px] font-bold uppercase tracking-widest opacity-40 mt-2">Permanent ledger of all financial transactions.</CardDescription>
+                <CardDescription className="text-[10px] font-bold uppercase tracking-widest opacity-40 mt-2">Permanent ledger of all financial transactions processed.</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {historyLoading ? (
@@ -502,7 +572,7 @@ export default function FeesPage() {
                 {filteredHistory.length === 0 && !historyLoading && (
                   <div className="py-32 text-center text-white/10 uppercase font-black text-[10px] flex flex-col items-center gap-4">
                     <History size={64} className="opacity-10" />
-                    Audit Registry Empty
+                    Audit Registry Empty or Filtered
                   </div>
                 )}
               </CardContent>

@@ -18,6 +18,8 @@ export interface User {
   gender?: Gender;
   createdAt?: string;
   updatedAt?: string;
+  totalFee?: number;
+  paidFee?: number;
 }
 
 export interface Student {
@@ -79,6 +81,7 @@ export interface FeeTransaction {
   timestamp: string;
   recordedBy: string;
   recordedByName: string;
+  paymentMethod?: string;
 }
 
 export interface Notice {

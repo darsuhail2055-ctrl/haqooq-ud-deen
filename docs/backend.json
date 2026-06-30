@@ -14,7 +14,9 @@
         "avatar": { "type": "string" },
         "gender": { "type": "string", "enum": ["Male", "Female"] },
         "studentIds": { "type": "array", "items": { "type": "string" } },
-        "fcmToken": { "type": "string", "description": "Device token for push notifications" }
+        "fcmToken": { "type": "string", "description": "Device token for push notifications" },
+        "totalFee": { "type": "number" },
+        "paidFee": { "type": "number" }
       },
       "required": ["id", "name", "email", "role"]
     },
@@ -60,15 +62,18 @@
         "id": { "type": "string" },
         "studentId": { "type": "string" },
         "studentName": { "type": "string" },
-        "gender": { "type": "string" },
+        "rollNumber": { "type": "string" },
         "className": { "type": "string" },
+        "gender": { "type": "string", "enum": ["Male", "Female"] },
         "amountPaid": { "type": "number" },
         "remainingFee": { "type": "number" },
-        "status": { "type": "string" },
+        "status": { "type": "string", "enum": ["Paid", "Partial", "Unpaid"] },
         "timestamp": { "type": "string" },
         "date": { "type": "string" },
         "time": { "type": "string" },
-        "recordedBy": { "type": "string" }
+        "recordedBy": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "paymentMethod": { "type": "string" }
       }
     }
   },
