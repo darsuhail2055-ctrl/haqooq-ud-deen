@@ -32,7 +32,7 @@ export default function FeesPage() {
   const monthId = format(selectedDate, 'yyyy-MM');
   const monthName = format(selectedDate, 'MMMM yyyy');
 
-  // History Filters
+  // History Filters (Staff Only)
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
   const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
@@ -60,8 +60,13 @@ export default function FeesPage() {
     if (!db || !profile) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
-    if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
-    if (isStudent && user?.uid) return query(studentsRef, where('id', '==', user.uid));
+    if (isParent) {
+      if (!profile.studentIds || profile.studentIds.length === 0) return null;
+      return query(studentsRef, where('id', 'in', profile.studentIds));
+    }
+    if (isStudent && user?.uid) {
+      return query(studentsRef, where('id', '==', user.uid));
+    }
     return null;
   }, [db, !!profile, isStaff, isStudent, isParent, user?.uid, profile?.studentIds]);
 
@@ -70,6 +75,8 @@ export default function FeesPage() {
   const historyQuery = useMemoFirebase(() => {
     if (!db || !profile) return null;
     const histRef = collection(db, 'feeHistory');
+    
+    // Base query with temporal ordering - requires composite index for filtering
     let q = query(histRef, orderBy('timestamp', 'desc'));
     
     if (isParent) {
@@ -78,13 +85,12 @@ export default function FeesPage() {
     } else if (isStudent) {
       if (!user?.uid) return null;
       q = query(q, where('studentId', '==', user.uid));
+    } else if (!isStaff) {
+      return null;
     }
     
-    if (historyDateFilter) q = query(q, where('date', '==', historyDateFilter.split('-').reverse().join('/')));
-    
-    if (!isStaff && !isParent && !isStudent) return null;
-    return query(q, limit(100));
-  }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, historyDateFilter, profile?.studentIds]);
+    return query(q, limit(200));
+  }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(historyQuery);
 
@@ -104,14 +110,14 @@ export default function FeesPage() {
     if (!historyRecords) return [];
     return historyRecords.filter(tx => {
       const matchesStatus = historyStatusFilter === 'ALL' || tx.status === historyStatusFilter;
-      // Only staff can use gender filter
       const matchesGender = !isStaff || (historyGenderFilter === 'ALL' || tx.gender === historyGenderFilter);
       const matchesSearch = !historySearchTerm || 
                            tx.studentName?.toLowerCase().includes(historySearchTerm.toLowerCase()) ||
                            tx.rollNumber?.toLowerCase().includes(historySearchTerm.toLowerCase());
-      return matchesStatus && matchesGender && matchesSearch;
+      const matchesDate = !historyDateFilter || tx.date === historyDateFilter.split('-').reverse().join('/');
+      return matchesStatus && matchesGender && matchesSearch && matchesDate;
     });
-  }, [historyRecords, historyStatusFilter, historyGenderFilter, historySearchTerm, isStaff]);
+  }, [historyRecords, historyStatusFilter, historyGenderFilter, historySearchTerm, historyDateFilter, isStaff]);
 
   const stats = useMemo(() => {
     const s = {
@@ -119,24 +125,25 @@ export default function FeesPage() {
       girlsPaid: 0,
       boysPending: 0,
       girlsPending: 0,
-      boysCleared: 0,
-      girlsCleared: 0,
+      boysPaidCount: 0,
+      girlsPaidCount: 0,
     };
     if (!students || !isStaff) return s;
 
     students.forEach(st => {
       const paid = ledgerMap[st.id]?.paid || 0;
-      const pending = Math.max(0, (st.totalFee || 0) - paid);
-      const isCleared = paid >= (st.totalFee || 0) && (st.totalFee || 0) > 0;
+      const assigned = st.totalFee || 0;
+      const pending = Math.max(0, assigned - paid);
+      const isFull = paid >= assigned && assigned > 0;
 
       if (st.gender === 'Male') {
         s.boysPaid += paid;
         s.boysPending += pending;
-        if (isCleared) s.boysCleared++;
+        if (isFull) s.boysPaidCount++;
       } else {
         s.girlsPaid += paid;
         s.girlsPending += pending;
-        if (isCleared) s.girlsCleared++;
+        if (isFull) s.girlsPaidCount++;
       }
     });
     return s;
@@ -195,7 +202,7 @@ export default function FeesPage() {
 
     try {
       await batch.commit();
-      toast({ title: "Ledger Synchronized" });
+      toast({ title: "Ledger Synchronized", description: "Audit trail updated with new financial interaction." });
       setLocalChanges({});
     } catch (e) {
       toast({ variant: "destructive", title: "Sync Failure" });
@@ -236,8 +243,8 @@ export default function FeesPage() {
         {viewMode === 'ledger' && isStaff ? (
           <div className="space-y-12 animate-in fade-in duration-500">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <StatCard title="Boys Collection" value={`₹${stats.boysPaid}`} label={`${stats.boysCleared} Paid Scholars`} icon={<Users />} color="bg-zinc-950" iconColor="text-blue-500" />
-              <StatCard title="Girls Collection" value={`₹${stats.girlsPaid}`} label={`${stats.girlsCleared} Paid Scholars`} icon={<Users />} color="bg-zinc-950" iconColor="text-pink-500" />
+              <StatCard title="Boys Collection" value={`₹${stats.boysPaid}`} label={`${stats.boysPaidCount} Paid Scholars`} icon={<Users />} color="bg-zinc-950" iconColor="text-blue-500" />
+              <StatCard title="Girls Collection" value={`₹${stats.girlsPaid}`} label={`${stats.girlsPaidCount} Paid Scholars`} icon={<Users />} color="bg-zinc-950" iconColor="text-pink-500" />
             </div>
 
             <Card className="border-white/5 bg-zinc-950/40 rounded-[2.5rem] overflow-hidden shadow-2xl border">
@@ -271,7 +278,7 @@ export default function FeesPage() {
                       ) : students?.map((s) => {
                           const paid = ledgerMap[s.id]?.paid || 0;
                           const assigned = s.totalFee || 0;
-                          const isCleared = paid >= assigned && assigned > 0;
+                          const isFull = paid >= assigned && assigned > 0;
                           return (
                             <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
                               <TableCell className="px-10 py-8">
@@ -284,13 +291,13 @@ export default function FeesPage() {
                               <TableCell><p className="font-black text-white italic text-lg">₹{assigned}</p></TableCell>
                               <TableCell><p className="font-black text-primary italic text-lg">₹{paid}</p></TableCell>
                               <TableCell>
-                                 <Badge className={cn("font-black uppercase text-[9px] px-3 py-1 rounded-xl border-none", isCleared ? "bg-green-600" : paid > 0 ? "bg-amber-600" : "bg-primary/20 text-primary")}>
-                                    {isCleared ? "Paid" : paid > 0 ? "Partial" : "Unpaid"}
+                                 <Badge className={cn("font-black uppercase text-[9px] px-3 py-1 rounded-xl border-none", isFull ? "bg-green-600" : paid > 0 ? "bg-amber-600" : "bg-primary/20 text-primary")}>
+                                    {isFull ? "Paid" : paid > 0 ? "Partial" : "Unpaid"}
                                  </Badge>
                               </TableCell>
                               {isHeadAdmin && (
                                 <TableCell className="px-10 text-right">
-                                  {!isCleared ? (
+                                  {!isFull ? (
                                     <Input 
                                       type="number" 
                                       placeholder="Add Amount..." 
@@ -316,7 +323,7 @@ export default function FeesPage() {
                <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
                   <div className="flex items-center gap-3">
                      <Filter size={16} className="text-primary" />
-                     <span className="text-[10px] font-black uppercase text-muted-foreground">Staff Filters:</span>
+                     <span className="text-[10px] font-black uppercase text-muted-foreground">Audit Filters:</span>
                   </div>
                   <div className="w-48">
                      <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
@@ -356,7 +363,7 @@ export default function FeesPage() {
                         className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] uppercase"
                      />
                   </div>
-                  <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); setHistorySearchTerm(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
+                  <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); setHistorySearchTerm(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset</Button>
                </Card>
              )}
 
@@ -378,7 +385,7 @@ export default function FeesPage() {
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Demographics</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Amount</TableHead>
-                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Audit Status</TableHead>
+                          <TableHead className="font-black uppercase text-[10px] text-muted-foreground text-center">Status</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>

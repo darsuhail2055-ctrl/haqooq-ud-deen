@@ -31,7 +31,7 @@ export default function AttendancePage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mode, setMode] = useState<'marking' | 'history'>('marking');
 
-  // History Filters
+  // History Filters (Staff Only)
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
   const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
@@ -87,14 +87,13 @@ export default function AttendancePage() {
       } else if (isStudent) {
         if (!user?.uid) return null;
         q = query(q, where('studentId', '==', user?.uid));
+      } else if (!isStaff) {
+        return null;
       }
       
-      if (historyDateFilter) q = query(q, where('date', '==', historyDateFilter));
-      
-      if (!isStaff && !isParent && !isStudent) return null;
-      return query(q, limit(100));
+      return query(q, limit(200));
     }
-  }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, historyDateFilter, profile?.studentIds]);
+  }, [db, !!profile, dateStr, mode, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
   
   const { data: records, loading: loadingRecords } = useCollection<AttendanceRecord>(recordsQuery);
 
@@ -111,7 +110,7 @@ export default function AttendancePage() {
     return students.filter(s => {
       const matchesSearch = (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
                           (s.rollNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
-      if (!isStaff) return matchesSearch; // Parents don't see gender tabs
+      if (!isStaff) return matchesSearch; 
       if (activeTab === 'all') return matchesSearch;
       if (activeTab === 'boys') return matchesSearch && s.gender === 'Male';
       if (activeTab === 'girls') return matchesSearch && s.gender === 'Female';
@@ -123,11 +122,11 @@ export default function AttendancePage() {
     if (!records) return [];
     return records.filter(r => {
       const matchesStatus = historyStatusFilter === 'ALL' || r.status === historyStatusFilter;
-      // Only staff can use gender filter
       const matchesGender = !isStaff || (historyGenderFilter === 'ALL' || r.gender === historyGenderFilter);
-      return matchesStatus && matchesGender;
+      const matchesDate = !historyDateFilter || r.date === historyDateFilter;
+      return matchesStatus && matchesGender && matchesDate;
     });
-  }, [records, historyStatusFilter, historyGenderFilter, isStaff]);
+  }, [records, historyStatusFilter, historyGenderFilter, historyDateFilter, isStaff]);
 
   const handleMarkAttendance = (studentId: string, status: 'Present' | 'Absent' | 'Late') => {
     if (!isStaff) return;
@@ -296,7 +295,7 @@ export default function AttendancePage() {
                <Card className="bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 flex flex-wrap items-center gap-6">
                   <div className="flex items-center gap-3">
                      <Filter size={16} className="text-primary" />
-                     <span className="text-[10px] font-black uppercase text-muted-foreground">Staff Filters:</span>
+                     <span className="text-[10px] font-black uppercase text-muted-foreground">Audit Filters:</span>
                   </div>
                   <div className="w-48">
                      <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
@@ -327,7 +326,7 @@ export default function AttendancePage() {
                      <CalendarIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
                      <Input type="date" value={historyDateFilter} onChange={(e) => setHistoryDateFilter(e.target.value)} className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] w-48" />
                   </div>
-                  <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset Filters</Button>
+                  <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset</Button>
                </Card>
              )}
 

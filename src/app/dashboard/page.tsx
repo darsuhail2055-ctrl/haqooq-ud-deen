@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -55,6 +54,7 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
+  // Registry Query with Isolation
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -66,6 +66,7 @@ export default function Dashboard() {
   
   const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
+  // Presence Query with Isolation
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
@@ -77,6 +78,7 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
+  // Financial Query with Isolation
   const monthlyFeesQuery = useMemoFirebase(() => {
     if (!db || !profileData || !activeMonthId) return null;
     const feeRef = collection(db, 'feeHistory');
@@ -115,6 +117,7 @@ export default function Dashboard() {
 
     if (!registryList) return s;
 
+    // Build optimized lookup map for monthly fees O(N)
     const feeMap: Record<string, { paid: number, status: string }> = {};
     monthlyFees?.forEach(f => {
       if (!feeMap[f.studentId]) feeMap[f.studentId] = { paid: 0, status: '' };
@@ -122,6 +125,7 @@ export default function Dashboard() {
       if (f.status === 'Paid') feeMap[f.studentId].status = 'Paid';
     });
 
+    // Build optimized lookup map for presence O(N)
     const presenceMap: Record<string, string> = {};
     presenceList?.forEach(a => { presenceMap[a.studentId] = a.status; });
 
@@ -182,7 +186,7 @@ export default function Dashboard() {
       batch.update(parentRef, { studentIds: newStudentIds });
       batch.update(studentRef, { parentId: user.uid });
       await batch.commit();
-      toast({ title: "Enrollment Linked" });
+      toast({ title: "Enrollment Linked", description: "Identity handshake complete." });
       setLinkRollId('');
       setIsLinkDialogOpen(false);
     } catch (e) {
@@ -244,7 +248,7 @@ export default function Dashboard() {
                 <StatCard title="Boys Collection" value={`₹${stats.boysPaid}`} label="Male Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-blue-500" />
                 <StatCard title="Girls Collection" value={`₹${stats.girlsPaid}`} label="Female Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-pink-500" />
                 <StatCard title="Total Pending" value={`₹${stats.monthlyPending}`} label="Global Institutional Debt" icon={<TrendingUp />} color="bg-primary text-white" iconColor="text-white" />
-                <StatCard title="Paid Scholars" value={stats.monthlyCleared.toString()} label="Full Settlement Count" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Settled Scholars" value={stats.monthlyCleared.toString()} label="Full Settlement Count" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
               </div>
             </section>
           </div>
