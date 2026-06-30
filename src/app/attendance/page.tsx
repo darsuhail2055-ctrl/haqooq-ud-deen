@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -8,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Filter } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock, Filter, ShieldAlert } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
@@ -38,6 +39,7 @@ export default function AttendancePage() {
   const [historySearch, setHistorySearch] = useState('');
   const [mode, setMode] = useState<'marking' | 'history'>('marking');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Present' | 'Absent' | 'Late'>('ALL');
+  const [historyGenderFilter, setHistoryGenderFilter] = useState<'ALL' | 'Male' | 'Female'>('ALL');
 
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
@@ -89,7 +91,7 @@ export default function AttendancePage() {
       if (isParent && profile.studentIds?.length) q = query(q, where('studentId', 'in', profile.studentIds));
       if (isStudent && user?.uid) q = query(q, where('studentId', '==', user?.uid));
       
-      return query(q, limit(500));
+      return query(q, limit(1000));
     }
   }, [db, !!profile, dateStr, historyPeriod, historyFilterType, mode, isStaff, isParent, isStudent, user?.uid]);
   
@@ -126,9 +128,10 @@ export default function AttendancePage() {
       const rollMatch = (r.rollNumber || '').toLowerCase().includes(historySearch.toLowerCase());
       const matchesSearch = nameMatch || rollMatch;
       const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
-      return matchesSearch && matchesStatus;
+      const matchesGender = historyGenderFilter === 'ALL' || r.gender === historyGenderFilter;
+      return matchesSearch && matchesStatus && matchesGender;
     });
-  }, [records, historySearch, statusFilter]);
+  }, [records, historySearch, statusFilter, historyGenderFilter]);
 
   const historyStats = useMemo(() => {
     if (!records) return { present: 0, absent: 0, late: 0, total: 0, rate: 0 };
@@ -185,20 +188,20 @@ export default function AttendancePage() {
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Registry Synchronized", description: "Presence records saved with actual time stamps." });
+      toast({ title: "Registry Synchronized", description: "Presence records saved permanently." });
     }).finally(() => setSaving(false));
   };
 
   const handleDeleteRecord = (recordId: string) => {
     if (!db || !isAdmin) return;
     deleteDoc(doc(db, 'attendance', recordId))
-      .then(() => toast({ title: "Record Purged", description: "Identity registry adjusted by Head Admin." }))
+      .then(() => toast({ title: "Record Purged", description: "Identity registry adjusted by Admin authority." }))
       .catch(() => toast({ variant: "destructive", title: "Purge Failed" }));
   };
 
   const adjustHistoryPeriod = (direction: 'prev' | 'next') => {
     if (historyFilterType === 'day') {
-      setHistoryPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1)); // Simplified for day
+      setHistoryPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1));
     } else if (historyFilterType === 'month') {
       setHistoryPeriod(prev => direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1));
     } else {
@@ -256,7 +259,7 @@ export default function AttendancePage() {
         </div>
 
         {mode === 'history' && (
-          <div className="flex flex-wrap items-center gap-4 bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5">
+          <div className="flex flex-wrap items-center gap-4 bg-zinc-950/60 p-6 rounded-[2rem] border border-white/5 shadow-2xl">
             <div className="flex items-center gap-2 bg-white/5 p-1 rounded-2xl">
               <Button 
                 variant={historyFilterType === 'day' ? 'default' : 'ghost'} 
@@ -312,10 +315,10 @@ export default function AttendancePage() {
                   <Users size={16} /> All Scholars
                 </TabsTrigger>
                 <TabsTrigger value="boys" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">
-                  Boys
+                  Boys Only
                 </TabsTrigger>
                 <TabsTrigger value="girls" className="rounded-2xl px-8 font-black uppercase text-[10px] tracking-widest gap-2">
-                  Girls
+                  Girls Only
                 </TabsTrigger>
               </TabsList>
               <div className="relative w-full max-w-md">
@@ -329,7 +332,7 @@ export default function AttendancePage() {
               </div>
             </div>
 
-            <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
+            <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5">
               <CardHeader className="p-8 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
                   <PieChart size={24} className="text-primary" /> Daily Presence Entry
@@ -354,7 +357,7 @@ export default function AttendancePage() {
                           <TableRow key={s.id} className="border-white/5 hover:bg-white/2 transition-colors">
                             <TableCell className="px-8 py-6">
                               <p className="font-black text-white uppercase italic text-sm">{s.name}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber} • {s.className}</p>
+                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {s.rollNumber} • {s.className} • {s.gender}</p>
                             </TableCell>
                             <TableCell>
                               {attendance[s.id] ? (
@@ -406,27 +409,27 @@ export default function AttendancePage() {
         ) : (
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Registry Integrity</p>
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl backdrop-blur-3xl">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2 italic">Presence Integrity</p>
                 <p className="text-3xl font-black text-green-500 italic">{historyStats.rate}%</p>
               </Card>
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Present Total</p>
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl backdrop-blur-3xl">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2 italic">Present Units</p>
                 <p className="text-3xl font-black text-white italic">{historyStats.present}</p>
               </Card>
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Absent Total</p>
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl backdrop-blur-3xl">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2 italic">Absent Records</p>
                 <p className="text-3xl font-black text-primary italic">{historyStats.absent}</p>
               </Card>
-              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Late Records</p>
+              <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl backdrop-blur-3xl">
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2 italic">Late Entries</p>
                 <p className="text-3xl font-black text-amber-500 italic">{historyStats.late}</p>
               </Card>
             </div>
 
-            <div className="flex flex-col md:flex-row gap-6 items-end justify-between bg-zinc-950/60 p-8 border border-white/5 rounded-[2.5rem]">
+            <div className="flex flex-col md:flex-row gap-6 items-end justify-between bg-zinc-950/60 p-8 border border-white/5 rounded-[2.5rem] shadow-2xl backdrop-blur-3xl">
               <div className="flex-1 w-full space-y-4">
-                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Historical Search</p>
+                <p className="text-[9px] font-black uppercase text-primary tracking-widest italic">Temporal Identity Search</p>
                 <div className="relative">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                   <Input 
@@ -437,28 +440,43 @@ export default function AttendancePage() {
                   />
                 </div>
               </div>
-              <div className="w-full md:w-64 space-y-4">
-                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Status Oversight</p>
-                <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
-                  <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-[10px] uppercase">
-                    <SelectValue placeholder="All Status" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-zinc-900 border-white/10 text-white">
-                    <SelectItem value="ALL">All Identities</SelectItem>
-                    <SelectItem value="Present">Present Only</SelectItem>
-                    <SelectItem value="Absent">Absent Only</SelectItem>
-                    <SelectItem value="Late">Late Only</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
+                <div className="w-full sm:w-48 space-y-4">
+                  <p className="text-[9px] font-black uppercase text-primary tracking-widest italic">Demographic</p>
+                  <Select value={historyGenderFilter} onValueChange={(v: any) => setHistoryGenderFilter(v)}>
+                    <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-[10px] uppercase">
+                      <SelectValue placeholder="All Genders" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                      <SelectItem value="ALL">All Genders</SelectItem>
+                      <SelectItem value="Male">Boys Only</SelectItem>
+                      <SelectItem value="Female">Girls Only</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="w-full sm:w-48 space-y-4">
+                  <p className="text-[9px] font-black uppercase text-primary tracking-widest italic">Status Oversight</p>
+                  <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
+                    <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-[10px] uppercase">
+                      <SelectValue placeholder="All Status" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-white/10 text-white">
+                      <SelectItem value="ALL">All Status</SelectItem>
+                      <SelectItem value="Present">Present Only</SelectItem>
+                      <SelectItem value="Absent">Absent Only</SelectItem>
+                      <SelectItem value="Late">Late Only</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
 
-            <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
+            <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl border border-white/5">
               <CardHeader className="p-8 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
-                  <FileText size={24} className="text-primary" /> Permanent History Ledger
+                  <FileText size={24} className="text-primary" /> Permanent Presence Ledger
                 </CardTitle>
-                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Audit-ready temporal logs for selection</CardDescription>
+                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Demographic-aware temporal logs for institutional auditing</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingRecords ? (
@@ -484,7 +502,7 @@ export default function AttendancePage() {
                             </TableCell>
                             <TableCell>
                               <p className="font-black text-white uppercase italic text-sm">{r.studentName}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className}</p>
+                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">Roll: {r.rollNumber} • {r.className} • {r.gender}</p>
                             </TableCell>
                             <TableCell>
                               <Badge className={cn(

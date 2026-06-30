@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -245,69 +246,97 @@ export default function Dashboard() {
 
         {isStaff && (
           <section className="space-y-12">
-            {/* Attendance Analytics */}
+            {/* Global Presence Analytics */}
             <div className="space-y-8">
               <h2 className="text-lg md:text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3">
                 <Activity className="text-primary" /> Daily Presence Logs
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {/* Total Stats */}
-                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
-                  <div className="flex items-center gap-4 mb-6">
-                    <div className="p-3 bg-primary/10 rounded-xl text-primary"><Users size={24} /></div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Overall Registry</p>
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-3xl border border-white/5">
+                  <div className="flex items-center justify-between mb-8">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-primary/10 rounded-xl text-primary"><Users size={24} /></div>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-white/50 italic">Overall Registry</p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 gap-8">
                     <div>
-                      <p className="text-[9px] font-black uppercase text-muted-foreground mb-1">Total</p>
-                      <p className="text-2xl font-black text-white italic">{detailedAttendanceStats?.total}</p>
+                      <p className="text-[9px] font-black uppercase text-muted-foreground mb-2 italic">Total Enrolled</p>
+                      <p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.total}</p>
                     </div>
                     <div>
-                      <p className="text-[9px] font-black uppercase text-green-500 mb-1">Present</p>
-                      <p className="text-2xl font-black text-white italic">{detailedAttendanceStats?.present}</p>
+                      <p className="text-[9px] font-black uppercase text-green-500 mb-2 italic">Present Today</p>
+                      <p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.present}</p>
+                    </div>
+                  </div>
+                  <div className="mt-8 pt-6 border-t border-white/5 grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-primary italic">Absent</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.absent}</p>
+                    </div>
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-amber-500 italic">Late</p>
+                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.late}</p>
                     </div>
                   </div>
                 </Card>
 
-                {/* Boys Stats */}
-                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
-                  <div className="flex items-center gap-4 mb-6">
-                    <div className="p-3 bg-blue-600/10 rounded-xl text-blue-500"><GraduationCap size={24} /></div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Boys Presence</p>
+                {/* Boys Registry */}
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-3xl border border-white/5">
+                  <div className="flex items-center justify-between mb-8">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-blue-600/10 rounded-xl text-blue-500"><GraduationCap size={24} /></div>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-white/50 italic">Boys Registry</p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-8">
                     <div>
-                      <p className="text-[8px] font-black uppercase text-green-500">P</p>
-                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.boys.present}</p>
+                      <p className="text-[9px] font-black uppercase text-muted-foreground mb-2 italic">Total Boys</p>
+                      <p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.boys.total}</p>
                     </div>
                     <div>
-                      <p className="text-[8px] font-black uppercase text-primary">A</p>
+                      <p className="text-[9px] font-black uppercase text-green-500 mb-2 italic">Present</p>
+                      <p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.boys.present}</p>
+                    </div>
+                  </div>
+                  <div className="mt-8 pt-6 border-t border-white/5 grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-primary italic">Absent</p>
                       <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.boys.absent}</p>
                     </div>
                     <div>
-                      <p className="text-[8px] font-black uppercase text-amber-500">L</p>
+                      <p className="text-[8px] font-black uppercase text-amber-500 italic">Late</p>
                       <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.boys.late}</p>
                     </div>
                   </div>
                 </Card>
 
-                {/* Girls Stats */}
-                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl">
-                  <div className="flex items-center gap-4 mb-6">
-                    <div className="p-3 bg-pink-600/10 rounded-xl text-pink-500"><Heart size={24} /></div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Girls Presence</p>
+                {/* Girls Registry */}
+                <Card className="bg-zinc-950/40 border-white/5 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-3xl border border-white/5">
+                  <div className="flex items-center justify-between mb-8">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-pink-600/10 rounded-xl text-pink-500"><Heart size={24} /></div>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-white/50 italic">Girls Registry</p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-8">
                     <div>
-                      <p className="text-[8px] font-black uppercase text-green-500">P</p>
-                      <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.girls.present}</p>
+                      <p className="text-[9px] font-black uppercase text-muted-foreground mb-2 italic">Total Girls</p>
+                      <p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.girls.total}</p>
                     </div>
                     <div>
-                      <p className="text-[8px] font-black uppercase text-primary">A</p>
+                      <p className="text-[9px] font-black uppercase text-green-500 mb-2 italic">Present</p>
+                      <p className="text-3xl font-black text-white italic">{detailedAttendanceStats?.girls.present}</p>
+                    </div>
+                  </div>
+                  <div className="mt-8 pt-6 border-t border-white/5 grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-[8px] font-black uppercase text-primary italic">Absent</p>
                       <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.girls.absent}</p>
                     </div>
                     <div>
-                      <p className="text-[8px] font-black uppercase text-amber-500">L</p>
+                      <p className="text-[8px] font-black uppercase text-amber-500 italic">Late</p>
                       <p className="text-xl font-black text-white italic">{detailedAttendanceStats?.girls.late}</p>
                     </div>
                   </div>
@@ -353,16 +382,6 @@ export default function Dashboard() {
                   iconColor="text-green-500" 
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                 <StatCard 
-                  title="Unpaid Scholars" 
-                  value={financialStats.unpaidCount.toString()} 
-                  label="Action Required" 
-                  icon={<Clock />} 
-                  color="bg-zinc-950/40 border-white/5" 
-                  iconColor="text-amber-500" 
-                />
-              </div>
             </div>
           </section>
         )}
@@ -392,7 +411,7 @@ export default function Dashboard() {
               {childrenList?.length ? (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   {childrenList.map((child) => (
-                    <Card key={child.id} className="bg-zinc-950/40 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl">
+                    <Card key={child.id} className="bg-zinc-950/40 border-white/5 rounded-[3rem] overflow-hidden backdrop-blur-3xl shadow-2xl border border-white/5">
                        <div className="p-8 border-b border-white/5 bg-white/2 flex items-center gap-6">
                           <div className="w-16 h-16 rounded-[1.5rem] bg-primary/10 flex items-center justify-center text-primary font-black uppercase text-xl italic border border-primary/20">
                             {child.name[0]}
@@ -405,11 +424,11 @@ export default function Dashboard() {
                        <div className="p-8 space-y-8">
                           <div className="grid grid-cols-2 gap-4">
                             <div className="p-6 bg-white/5 rounded-2xl">
-                               <p className="text-[8px] font-black uppercase text-primary mb-2">Academic Presence</p>
+                               <p className="text-[8px] font-black uppercase text-primary mb-2 italic">Academic Presence</p>
                                <p className="text-2xl font-black text-white italic">Active</p>
                             </div>
                             <div className="p-6 bg-white/5 rounded-2xl">
-                               <p className="text-[8px] font-black uppercase text-primary mb-2">Financial Compliance</p>
+                               <p className="text-[8px] font-black uppercase text-primary mb-2 italic">Financial Compliance</p>
                                <p className="text-2xl font-black text-white italic">Verified</p>
                             </div>
                           </div>
@@ -439,7 +458,7 @@ export default function Dashboard() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {recentNotices?.map(notice => (
-              <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 hover:bg-white/5 transition-colors cursor-pointer group">
+              <Card key={notice.id} className="bg-zinc-950/40 border-white/5 rounded-[2rem] p-6 hover:bg-white/5 transition-colors cursor-pointer group backdrop-blur-3xl border border-white/5">
                 <div className="flex justify-between items-start mb-4">
                   <Badge className="bg-primary/10 text-primary border-primary/20 text-[8px] uppercase font-black px-3 py-1 rounded-xl">Broadcast</Badge>
                   <span className="text-[9px] font-black text-muted-foreground uppercase opacity-40">
@@ -459,7 +478,7 @@ export default function Dashboard() {
 
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
-    <Card className={cn("rounded-[2rem] overflow-hidden transition-all hover:scale-[1.02] duration-300", color)}>
+    <Card className={cn("rounded-[2rem] overflow-hidden transition-all hover:scale-[1.02] duration-300 backdrop-blur-3xl border border-white/5", color)}>
       <CardContent className="p-6 md:p-8">
         <div className="flex justify-between items-start mb-6">
           <div className={cn("p-3 rounded-xl bg-white/5", iconColor || "text-white")}>
@@ -468,7 +487,7 @@ function StatCard({ title, value, icon, label, color, iconColor }: { title: stri
           <p className="text-[8px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
         </div>
         <div className="space-y-1">
-          <p className="text-[9px] font-black uppercase tracking-widest opacity-70">{title}</p>
+          <p className="text-[9px] font-black uppercase tracking-widest opacity-70 italic">{title}</p>
           <p className="text-3xl font-black italic tracking-tighter leading-none">{value}</p>
         </div>
       </CardContent>
