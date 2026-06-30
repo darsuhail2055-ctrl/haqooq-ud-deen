@@ -29,35 +29,13 @@ service cloud.firestore {
       return isSignedIn() && getUserData().role == 'PARENT' && studentId in getUserData().get('studentIds', []);
     }
 
-    // Role Restriction: Only these emails can be TEACHERS
-    function isApprovedTeacher(email) {
-      return email in [
-        'zakirhussainshah123@gmail.com',
-        'mujeeb123@gmail.com',
-        'darsuhail123@gmail.com',
-        'daina123@gmail.com',
-        'raqeeb123@gmail.com',
-        'junaid123@gmail.com',
-        'uzair123@gmail.com',
-        'zikran123@gmail.com'
-      ];
-    }
-
     // --- Collection Rules ---
 
     match /users/{userId} {
       allow read: if isSignedIn() && (isOwner(userId) || isStaff());
       allow list: if isSignedIn() && isStaff();
-      
-      // Prevent unauthorized Teacher role creation
-      allow create: if isSignedIn() && (
-        (request.resource.data.role != 'TEACHER') || 
-        isApprovedTeacher(request.resource.data.email)
-      ); 
-      
-      // Prevent unauthorized Teacher role escalation
+      allow create: if isSignedIn();
       allow update: if (isSignedIn() && isOwner(userId)) || isAdmin();
-      
       allow delete: if isAdmin() && userId != request.auth.uid;
     }
 
@@ -65,7 +43,6 @@ service cloud.firestore {
       allow read: if isSignedIn() && (isStaff() || isOwner(studentId) || isParentOf(studentId));
       allow list: if isSignedIn() && isStaff();
       allow create: if isSignedIn();
-      // Allow parents to update specifically for linkage (setting parentId)
       allow update: if (isSignedIn() && isOwner(studentId)) || isStaff() || getUserData().role == 'PARENT';
       allow delete: if isAdmin();
     }
@@ -76,7 +53,6 @@ service cloud.firestore {
         (resource != null && (request.auth.uid == resource.data.studentId || isParentOf(resource.data.studentId)))
       );
       allow list: if isSignedIn();
-      // Only staff can mark/edit, but only Admin can delete history
       allow create, update: if isStaff();
       allow delete: if isAdmin();
     }
@@ -86,23 +62,25 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
-    match /fees/{feeId} {
-      allow read, list: if isSignedIn();
-      allow write: if isAdmin();
-    }
-
-    match /payments/{paymentId} {
+    match /feeHistory/{transactionId} {
       allow read: if isSignedIn() && (
         isStaff() || 
         (resource != null && (request.auth.uid == resource.data.studentId || isParentOf(resource.data.studentId)))
       );
       allow list: if isSignedIn() && (isStaff() || getUserData().role == 'PARENT' || getUserData().role == 'STUDENT');
-      allow write: if isAdmin();
+      allow create: if isStaff();
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read, list, update: if isSignedIn() && request.auth.uid == resource.data.recipientId;
+      allow create: if isStaff();
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == resource.data.recipientId);
     }
 
     match /logs/{logId} {
       allow read, list: if isAdmin();
-      allow create: if isSignedIn() || !isSignedIn(); // Allow unauth system logging for security attempts
+      allow create: if isSignedIn() || !isSignedIn();
       allow update: if false;
       allow delete: if isAdmin();
     }

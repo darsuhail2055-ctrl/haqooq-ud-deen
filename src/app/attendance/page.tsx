@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -8,16 +9,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2, Calendar as CalendarIcon, Filter, ShieldAlert } from 'lucide-react';
+import { PieChart, History, Search, CheckCircle2, FileText, Trash2, Loader2, Calendar as CalendarIcon, Filter, ShieldAlert, Edit } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit } from 'firebase/firestore';
+import { collection, doc, setDoc, query, where, deleteDoc, orderBy, limit, updateDoc } from 'firebase/firestore';
 import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 
 export default function AttendancePage() {
   const { user, loading: userLoading } = useUser();
@@ -32,7 +32,7 @@ export default function AttendancePage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mode, setMode] = useState<'marking' | 'history'>('marking');
 
-  // History Filters (Staff Only)
+  // History Filters
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>('ALL');
   const [historyGenderFilter, setHistoryGenderFilter] = useState<string>('ALL');
   const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
@@ -50,14 +50,13 @@ export default function AttendancePage() {
 
   const role = profile?.role;
   const isStaff = role === 'PRIMARY_ADMIN' || role === 'TEACHER';
-  const isAdmin = role === 'PRIMARY_ADMIN';
+  const isHeadAdmin = role === 'PRIMARY_ADMIN';
   const isParent = role === 'PARENT';
   const isStudent = role === 'STUDENT';
 
   useEffect(() => {
     if (profile && !isStaff) {
       setMode('history');
-      console.log(`🛡️ [Attendance] Profile Handshake Synchronized: ${profile.id}, Registry Count: ${profile.studentIds?.length || 0}`);
     }
   }, [profile, isStaff]);
 
@@ -65,12 +64,9 @@ export default function AttendancePage() {
     if (!db || !profile || !isMounted.current) return null;
     const studentsRef = collection(db, 'students');
     if (isStaff) return studentsRef;
-    if (isParent || isStudent) {
-      const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
-      if (ids.length === 0 || ids.includes('')) return null;
-      return query(studentsRef, where('id', 'in', ids));
-    }
-    return null;
+    const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
+    if (ids.length === 0) return null;
+    return query(studentsRef, where('id', 'in', ids));
   }, [db, !!profile, isStaff, isParent, isStudent, user?.uid, profile?.studentIds]);
   
   const { data: students, loading: loadingStudents } = useCollection<Student>(studentsQuery);
@@ -86,11 +82,9 @@ export default function AttendancePage() {
     } else {
       if (isParent || isStudent) {
         const ids = isStudent ? [user?.uid || ''] : (profile.studentIds || []);
-        if (ids.length === 0 || ids.includes('')) return null;
-        // Index-Optimized Query for Identity Isolation
+        if (ids.length === 0) return null;
         return query(attRef, where('studentId', 'in', ids), orderBy('date', 'desc'), limit(100));
       } else if (isStaff) {
-        // High-Clearance Demographic Audit
         return query(attRef, orderBy('date', 'desc'), limit(200));
       }
       return null;
@@ -165,30 +159,21 @@ export default function AttendancePage() {
         createdAt: now.toISOString(),
       };
       
-      return setDoc(docRef, data, { merge: true }).then(() => {
-        if (student.parentId) {
-          const notifId = `notif_att_${Date.now()}_${studentId}`;
-          setDoc(doc(db, 'notifications', notifId), {
-            id: notifId, recipientId: student.parentId, title: `Attendance Alert: ${student.name}`,
-            body: `Presence registry updated: ${status} for ${dateStr}.`,
-            type: 'ATTENDANCE', studentId: studentId, timestamp: now.toISOString(), isRead: false
-          });
-        }
-      });
+      return setDoc(docRef, data, { merge: true });
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Registry Synchronized", description: "Temporal presence data permanently recorded." });
+      toast({ title: "Registry Synchronized" });
     }).finally(() => { if (isMounted.current) setSaving(false); });
   };
 
   const handleDeleteRecord = async (id: string) => {
-    if (!db || !isAdmin) return;
+    if (!db || !isHeadAdmin) return;
     try {
       await deleteDoc(doc(db, 'attendance', id));
       toast({ title: "Record Purged" });
     } catch (err) {
-      errorEmitter.emit('permission-error', new FirestorePermissionError({ path: `/attendance/${id}`, operation: 'delete' }));
+      toast({ variant: "destructive", title: "Action Restricted" });
     }
   };
 
@@ -328,7 +313,6 @@ export default function AttendancePage() {
                      <CalendarIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
                      <Input type="date" value={historyDateFilter} onChange={(e) => setHistoryDateFilter(e.target.value)} className="h-10 pl-10 bg-white/5 border-white/10 rounded-xl text-white font-black text-[9px] w-48" />
                   </div>
-                  <Button variant="ghost" onClick={() => { setHistoryStatusFilter('ALL'); setHistoryGenderFilter('ALL'); setHistoryDateFilter(''); }} className="text-[9px] font-black uppercase text-primary h-10 hover:bg-primary/10">Reset</Button>
                </Card>
              )}
 
@@ -352,7 +336,7 @@ export default function AttendancePage() {
                           <TableHead className="px-10 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
-                          {isAdmin && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
+                          {isHeadAdmin && <TableHead className="text-right px-10 font-black uppercase text-[10px] text-muted-foreground">Admin</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -369,9 +353,23 @@ export default function AttendancePage() {
                             <TableCell>
                               <Badge className={cn("font-black text-white uppercase text-[9px] px-4 py-1.5 rounded-xl border-none shadow-md", r.status === 'Present' && "bg-green-600", r.status === 'Absent' && "bg-primary", r.status === 'Late' && "bg-amber-600")}>{r.status}</Badge>
                             </TableCell>
-                            {isAdmin && (
+                            {isHeadAdmin && (
                               <TableCell className="px-10 text-right">
-                                <Button size="icon" variant="ghost" onClick={() => handleDeleteRecord(r.id)} className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground hover:text-primary rounded-xl"><Trash2 size={16} /></Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent className="bg-zinc-950 border-white/10 text-white rounded-3xl">
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle className="text-xl font-black uppercase italic">Purge Record?</AlertDialogTitle>
+                                      <AlertDialogDescription className="text-xs font-bold uppercase text-muted-foreground">Erase this temporal presence entry? Irreversible.</AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                      <AlertDialogCancel className="bg-white/5 border-none text-white rounded-xl">Abort</AlertDialogCancel>
+                                      <AlertDialogAction onClick={() => handleDeleteRecord(r.id)} className="bg-primary text-white rounded-xl">Confirm Purge</AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
                               </TableCell>
                             )}
                           </TableRow>
@@ -382,11 +380,7 @@ export default function AttendancePage() {
                 ) : (
                   <div className="py-32 flex flex-col items-center justify-center text-center px-6 gap-6">
                     <ShieldAlert className="text-white/5" size={80} />
-                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">
-                      {isParent && (!profile?.studentIds || profile.studentIds.length === 0) 
-                        ? 'No Linked Scholars in Registry' 
-                        : 'Registry Empty or Handshake Pending'}
-                    </p>
+                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-30 italic">Registry Empty or Handshake Pending</p>
                   </div>
                 )}
               </CardContent>

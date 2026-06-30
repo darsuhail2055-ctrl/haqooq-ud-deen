@@ -62,8 +62,10 @@ export interface AttendanceRecord {
   status: 'Present' | 'Absent' | 'Late';
   markedBy: string;
   markedByName: string;
-  createdAt: string;
+  updatedBy?: string;
+  updatedByName?: string;
   updatedAt?: string;
+  createdAt: string;
 }
 
 export interface FeeTransaction {
@@ -73,24 +75,26 @@ export interface FeeTransaction {
   rollNumber: string;
   className: string;
   gender: Gender;
-  feeAmount: number; // The total fee assigned for the month
-  amountPaid: number; // The amount paid in THIS transaction
-  remainingFee: number; // Remaining balance after THIS transaction
+  feeAmount: number; 
+  amountPaid: number; 
+  remainingFee: number; 
   status: 'Paid' | 'Unpaid' | 'Partial';
   date: string;
   time: string;
   timestamp: string;
   recordedBy: string;
   recordedByName: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAt?: string;
   paymentMethod?: string;
-  monthId: string; // e.g. "2024-06"
-  monthName: string; // e.g. "June 2024"
+  monthId: string; 
+  monthName: string; 
   monthStartDate: string;
   monthEndDate: string;
   validFrom: string;
   validTo: string;
   createdAt: string;
-  updatedAt?: string;
 }
 
 export interface Notice {

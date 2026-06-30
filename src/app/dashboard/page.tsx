@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -10,7 +11,7 @@ import {
   Users, GraduationCap, Loader2, 
   ShieldAlert, ShieldCheck, Wallet, 
   Clock, TrendingUp, Megaphone, Plus, User as UserIcon,
-  CheckCircle2, IndianRupee
+  CheckCircle2, IndianRupee, AlertCircle
 } from 'lucide-react';
 import { collection, query, doc, where, limit, orderBy, getDocs, writeBatch } from 'firebase/firestore';
 import { User, Student, AttendanceRecord, Notice, FeeTransaction } from '@/lib/types';
@@ -54,7 +55,7 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Registry Query with Isolation
+  // Registry Query
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -66,7 +67,7 @@ export default function Dashboard() {
   
   const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
-  // Presence Query with Isolation
+  // Presence Query
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
@@ -78,7 +79,7 @@ export default function Dashboard() {
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Financial Query with Isolation
+  // Financial Query
   const monthlyFeesQuery = useMemoFirebase(() => {
     if (!db || !profileData || !activeMonthId) return null;
     const feeRef = collection(db, 'feeHistory');
@@ -106,26 +107,26 @@ export default function Dashboard() {
       late: 0,
       boysPresent: 0,
       girlsPresent: 0,
-      monthlyPaid: 0,
-      monthlyPending: 0,
-      monthlyCleared: 0,
+      totalPaid: 0,
+      totalPending: 0,
+      totalPartial: 0,
       boysPaid: 0,
       girlsPaid: 0,
       boysPending: 0,
       girlsPending: 0,
+      paidCount: 0,
     };
 
     if (!registryList) return s;
 
-    // Build optimized lookup map for monthly fees O(N)
     const feeMap: Record<string, { paid: number, status: string }> = {};
     monthlyFees?.forEach(f => {
       if (!feeMap[f.studentId]) feeMap[f.studentId] = { paid: 0, status: '' };
       feeMap[f.studentId].paid += f.amountPaid;
       if (f.status === 'Paid') feeMap[f.studentId].status = 'Paid';
+      else if (f.status === 'Partial') feeMap[f.studentId].status = 'Partial';
     });
 
-    // Build optimized lookup map for presence O(N)
     const presenceMap: Record<string, string> = {};
     presenceList?.forEach(a => { presenceMap[a.studentId] = a.status; });
 
@@ -137,20 +138,18 @@ export default function Dashboard() {
       if (status === 'Present') {
         s.present++;
         if (isMale) s.boysPresent++; else s.girlsPresent++;
-      } else if (status === 'Absent') {
-        s.absent++;
-      } else if (status === 'Late') {
-        s.late++;
-      }
+      } else if (status === 'Absent') s.absent++;
+      else if (status === 'Late') s.late++;
 
       const assigned = st.totalFee || 0;
       const paid = feeMap[st.id]?.paid || 0;
       const pending = Math.max(0, assigned - paid);
-      const isCleared = feeMap[st.id]?.status === 'Paid' || (paid >= assigned && assigned > 0);
+      const feeStatus = feeMap[st.id]?.status;
 
-      s.monthlyPaid += paid;
-      s.monthlyPending += pending;
-      if (isCleared) s.monthlyCleared++;
+      s.totalPaid += paid;
+      s.totalPending += pending;
+      if (feeStatus === 'Paid' || paid >= assigned) s.paidCount++;
+      if (feeStatus === 'Partial' && paid < assigned) s.totalPartial++;
 
       if (isMale) {
         s.boysPaid += paid;
@@ -243,12 +242,17 @@ export default function Dashboard() {
             </section>
 
             <section className="space-y-8">
-              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Monthly Financial Handshake</h2>
+              <h2 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-3"><IndianRupee className="text-primary" /> Financial Registry</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <StatCard title="Total Collection" value={`₹${stats.totalPaid}`} label="Global Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Global Pending" value={`₹${stats.totalPending}`} label="Institutional Debt" icon={<TrendingUp />} color="bg-primary text-white" iconColor="text-white" />
+                <StatCard title="Partial Payments" value={stats.totalPartial.toString()} label="Incomplete Cycles" icon={<AlertCircle />} color="bg-zinc-950" iconColor="text-amber-500" />
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard title="Boys Collection" value={`₹${stats.boysPaid}`} label="Male Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-blue-500" />
-                <StatCard title="Girls Collection" value={`₹${stats.girlsPaid}`} label="Female Registry Paid" icon={<Wallet />} color="bg-zinc-950" iconColor="text-pink-500" />
-                <StatCard title="Total Pending" value={`₹${stats.monthlyPending}`} label="Global Institutional Debt" icon={<TrendingUp />} color="bg-primary text-white" iconColor="text-white" />
-                <StatCard title="Settled Scholars" value={stats.monthlyCleared.toString()} label="Full Settlement Count" icon={<CheckCircle2 />} color="bg-zinc-950" iconColor="text-green-500" />
+                <StatCard title="Boys Collection" value={`₹${stats.boysPaid}`} label="Male Registry Paid" icon={<IndianRupee />} color="bg-zinc-950" iconColor="text-blue-500" />
+                <StatCard title="Boys Pending" value={`₹${stats.boysPending}`} label="Male Registry Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-blue-300" />
+                <StatCard title="Girls Collection" value={`₹${stats.girlsPaid}`} label="Female Registry Paid" icon={<IndianRupee />} color="bg-zinc-950" iconColor="text-pink-500" />
+                <StatCard title="Girls Pending" value={`₹${stats.girlsPending}`} label="Female Registry Debt" icon={<TrendingUp />} color="bg-zinc-950" iconColor="text-pink-300" />
               </div>
             </section>
           </div>
