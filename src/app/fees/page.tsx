@@ -1,9 +1,10 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,8 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   CreditCard, Loader2, Search, 
   CheckCircle2, Wallet, TrendingUp,
-  RefreshCw, Save, ShieldAlert,
-  Info, Users, Activity, Filter
+  Save, Info, Clock
 } from 'lucide-react';
 import { collection, doc, setDoc, query, where } from 'firebase/firestore';
 import { FeePayment, User, Student } from '@/lib/types';
@@ -35,7 +35,6 @@ export default function FeesPage() {
   const [bulkSaving, setBulkSaving] = useState(false);
   const [localPayments, setLocalPayments] = useState<Record<string, Partial<FeePayment>>>({});
   const [timedOut, setTimedOut] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
   
   const [genderFilter, setGenderFilter] = useState<'all' | 'Male' | 'Female'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Paid' | 'Unpaid' | 'Partial'>('all');
@@ -43,7 +42,7 @@ export default function FeesPage() {
   const profileRef = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return doc(db, 'users', user.uid);
-  }, [db, user?.uid, retryCount]);
+  }, [db, user?.uid]);
   const { data: profile, loading: profileLoading } = useDoc<User>(profileRef);
 
   const isHeadAdmin = profile?.role === 'PRIMARY_ADMIN';
@@ -120,7 +119,11 @@ export default function FeesPage() {
   const handleBulkSync = () => {
     if (!db || !isHeadAdmin || !students || !profile) return;
     setBulkSaving(true);
-    const timestamp = new Date().toISOString();
+    const now = new Date();
+    const timestamp = now.toISOString();
+    const timePaid = format(now, "HH:mm");
+    const datePaid = format(now, "yyyy-MM-dd");
+
     const promises = students.map(s => {
       const payment = localPayments[s.id] || {};
       const paymentId = `p_${s.id}_${selectedMonth}`;
@@ -135,7 +138,8 @@ export default function FeesPage() {
         amountExpected: BASE_FEE, 
         amountPaid: payment.amountPaid || 0,
         status: payment.status || 'Unpaid', 
-        datePaid: payment.datePaid || format(new Date(), 'yyyy-MM-dd'),
+        datePaid: payment.datePaid || datePaid,
+        timePaid: payment.timePaid || timePaid,
         recordedBy: profile.id,
         recordedByName: profile.name,
         updatedAt: timestamp,
@@ -148,7 +152,7 @@ export default function FeesPage() {
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Financial Ledger Synchronized", description: "Permanent records updated with attribution." });
+      toast({ title: "Financial Ledger Synchronized", description: "Permanent records updated with actual temporal data." });
     }).finally(() => setBulkSaving(false));
   };
 
@@ -159,8 +163,6 @@ export default function FeesPage() {
 
     const stats = {
       global: { collected: 0, pending: 0, paid: 0, partial: 0, unpaid: 0 },
-      boys: { total: 0, paid: 0, partial: 0, unpaid: 0, collected: 0, pending: 0 },
-      girls: { total: 0, paid: 0, partial: 0, unpaid: 0, collected: 0, pending: 0 },
     };
 
     students.forEach(s => {
@@ -176,22 +178,6 @@ export default function FeesPage() {
       if (isPaid) stats.global.paid++;
       else if (isUnpaid) stats.global.unpaid++;
       else if (isPartial) stats.global.partial++;
-
-      if (s.gender === 'Male') {
-        stats.boys.total++;
-        stats.boys.collected += paid;
-        stats.boys.pending += remaining;
-        if (isPaid) stats.boys.paid++;
-        else if (isUnpaid) stats.boys.unpaid++;
-        else if (isPartial) stats.boys.partial++;
-      } else if (s.gender === 'Female') {
-        stats.girls.total++;
-        stats.girls.collected += paid;
-        stats.girls.pending += remaining;
-        if (isPaid) stats.girls.paid++;
-        else if (isUnpaid) stats.girls.unpaid++;
-        else if (isPartial) stats.girls.partial++;
-      }
     });
 
     return stats;
@@ -209,7 +195,7 @@ export default function FeesPage() {
     return matchesSearch && matchesGender && matchesStatus;
   });
 
-  if (userLoading || (profileLoading && !timedOut)) {
+  if (userLoading || profileLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-black gap-6">
         <Loader2 className="animate-spin text-primary" size={64} />
@@ -224,7 +210,7 @@ export default function FeesPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
             <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Financial Ledger</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Permanent Institutional Settlement Center</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Automated Temporal Recording Active</p>
           </div>
           
           <div className="flex flex-wrap gap-4">
@@ -292,7 +278,7 @@ export default function FeesPage() {
             )}
           </div>
           
-          <CardContent className="p-0">
+          <div className="p-0">
             {studentsLoading || paymentsLoading ? (
               <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={40} /></div>
             ) : filteredStudents.length > 0 ? (
@@ -341,9 +327,10 @@ export default function FeesPage() {
                             )}>{status}</Badge>
                           </TableCell>
                           <TableCell className="text-[9px] font-black uppercase text-muted-foreground opacity-40">
-                            {payment.updatedAt ? `Synced: ${format(new Date(payment.updatedAt), 'MMM d')}` : 'No History'}
-                            <br />
-                            {payment.recordedByName ? `By: ${payment.recordedByName}` : ''}
+                            <div className="flex flex-col gap-1">
+                               <span className="flex items-center gap-1"><Clock size={10} /> {payment.updatedAt ? format(new Date(payment.updatedAt), 'MMM d, HH:mm') : 'No Sync'}</span>
+                               <span>By: {payment.recordedByName || 'System'}</span>
+                            </div>
                           </TableCell>
                           {isHeadAdmin && (
                             <TableCell className="px-10 text-right">
@@ -377,8 +364,8 @@ export default function FeesPage() {
                 <p className="font-black uppercase tracking-[0.2em]">No financial matches found</p>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </CardContent>
       </div>
     </DashboardLayout>
   );
@@ -387,18 +374,18 @@ export default function FeesPage() {
 function StatCard({ title, value, icon, label, color, iconColor }: { title: string, value: string, icon: React.ReactNode, label: string, color: string, iconColor?: string }) {
   return (
     <Card className={cn("rounded-[2rem] overflow-hidden border-none shadow-2xl transition-all hover:scale-[1.02]", color)}>
-      <CardContent className="p-8">
+      <div className="p-8">
         <div className="flex justify-between items-start mb-6">
           <div className={cn("p-4 rounded-xl bg-white/5", iconColor || "text-white")}>
             {icon}
           </div>
-          <p className="text-[9px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
+          <p className="text-[8px] font-black uppercase tracking-widest opacity-50 italic">{label}</p>
         </div>
         <div className="space-y-1">
           <p className="text-[9px] font-black uppercase tracking-widest opacity-70">{title}</p>
           <p className="text-3xl font-black italic tracking-tighter leading-none">{value}</p>
         </div>
-      </CardContent>
+      </div>
     </Card>
   );
 }

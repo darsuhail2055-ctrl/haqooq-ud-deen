@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -8,11 +9,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, Filter, User } from 'lucide-react';
+import { CalendarIcon, Loader2, PieChart, History, Trash2, Users, Search, CheckCircle2, ChevronLeft, ChevronRight, FileText, User, Clock } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
-import { format, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
+import { format, addMonths, subMonths } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { collection, doc, setDoc, query, where, deleteDoc, orderBy } from 'firebase/firestore';
 import { Student, AttendanceRecord, User as UserType } from '@/lib/types';
@@ -97,8 +98,10 @@ export default function AttendancePage() {
   const filteredStudents = useMemo(() => {
     if (!students) return [];
     return students.filter(s => {
-      const matchesSearch = (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          (s.rollNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const nameMatch = (s.name || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const rollMatch = (s.rollNumber || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = nameMatch || rollMatch;
+      
       if (activeTab === 'all') return matchesSearch;
       if (activeTab === 'boys') return matchesSearch && s.gender === 'Male';
       if (activeTab === 'girls') return matchesSearch && s.gender === 'Female';
@@ -109,8 +112,9 @@ export default function AttendancePage() {
   const filteredHistory = useMemo(() => {
     if (!records) return [];
     return records.filter(r => {
-      const matchesSearch = (r.studentName || '').toLowerCase().includes(historySearch.toLowerCase()) || 
-                            (r.rollNumber || '').toLowerCase().includes(historySearch.toLowerCase());
+      const nameMatch = (r.studentName || '').toLowerCase().includes(historySearch.toLowerCase());
+      const rollMatch = (r.rollNumber || '').toLowerCase().includes(historySearch.toLowerCase());
+      const matchesSearch = nameMatch || rollMatch;
       const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -133,8 +137,10 @@ export default function AttendancePage() {
   const handleSave = () => {
     if (!db || !isStaff || !profile) return;
     setSaving(true);
-    const time = format(new Date(), "HH:mm");
-    const timestamp = new Date().toISOString();
+    const now = new Date();
+    const time = format(now, "HH:mm");
+    const timestamp = now.toISOString();
+    const dayName = format(now, "EEEE");
     const monthStr = format(date, "yyyy-MM");
     const yearStr = format(date, "yyyy");
 
@@ -151,6 +157,7 @@ export default function AttendancePage() {
         className: student.className,
         gender: student.gender,
         date: dateStr,
+        day: dayName,
         month: monthStr,
         year: yearStr,
         time,
@@ -168,14 +175,14 @@ export default function AttendancePage() {
     });
 
     Promise.all(promises).then(() => {
-      toast({ title: "Registry Synchronized", description: "Presence records saved permanently." });
+      toast({ title: "Registry Synchronized", description: "Presence records saved with actual time stamps." });
     }).finally(() => setSaving(false));
   };
 
   const handleDeleteRecord = (recordId: string) => {
     if (!db || !isAdmin) return;
     deleteDoc(doc(db, 'attendance', recordId))
-      .then(() => toast({ title: "Record Purged", description: "Registry entry removed from institutional history." }))
+      .then(() => toast({ title: "Record Purged", description: "Identity registry adjusted by Head Admin." }))
       .catch(() => toast({ variant: "destructive", title: "Purge Failed" }));
   };
 
@@ -194,7 +201,7 @@ export default function AttendancePage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="space-y-1">
             <h1 className="text-3xl font-black text-white italic uppercase tracking-tighter">Presence Registry</h1>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Permanent Institutional Monitoring</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Actual Time Monitoring Enabled</p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Button 
@@ -267,7 +274,7 @@ export default function AttendancePage() {
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
                   <PieChart size={24} className="text-primary" /> Daily Presence Entry
                 </CardTitle>
-                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Permanent registry synchronization for {dateStr}</CardDescription>
+                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Identity registry synchronization for {dateStr}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingStudents ? (
@@ -340,30 +347,30 @@ export default function AttendancePage() {
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
               <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Present Rate</p>
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Monthly Integrity</p>
                 <p className="text-3xl font-black text-green-500 italic">{historyStats.rate}%</p>
               </Card>
               <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Total Present</p>
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Present Total</p>
                 <p className="text-3xl font-black text-white italic">{historyStats.present}</p>
               </Card>
               <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Total Absent</p>
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Absent Total</p>
                 <p className="text-3xl font-black text-primary italic">{historyStats.absent}</p>
               </Card>
               <Card className="bg-zinc-950/40 border-white/5 p-6 rounded-[2rem] text-center shadow-2xl">
-                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Late Entries</p>
+                <p className="text-[8px] font-black uppercase text-muted-foreground mb-2">Late Records</p>
                 <p className="text-3xl font-black text-amber-500 italic">{historyStats.late}</p>
               </Card>
             </div>
 
             <div className="flex flex-col md:flex-row gap-6 items-end justify-between bg-zinc-950/60 p-8 border border-white/5 rounded-[2.5rem]">
               <div className="flex-1 w-full space-y-4">
-                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Registry Search</p>
+                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Historical Filter</p>
                 <div className="relative">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                   <Input 
-                    placeholder="Search by name or roll..." 
+                    placeholder="Search ledger by name or roll..." 
                     className="pl-12 h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-sm" 
                     value={historySearch}
                     onChange={(e) => setHistorySearch(e.target.value)}
@@ -371,7 +378,7 @@ export default function AttendancePage() {
                 </div>
               </div>
               <div className="w-full md:w-64 space-y-4">
-                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Status Filter</p>
+                <p className="text-[9px] font-black uppercase text-primary tracking-widest">Status Oversight</p>
                 <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
                   <SelectTrigger className="h-14 bg-white/5 border-white/10 rounded-2xl text-white font-bold text-[10px] uppercase">
                     <SelectValue placeholder="All Status" />
@@ -389,9 +396,9 @@ export default function AttendancePage() {
             <Card className="border-white/5 bg-zinc-950 shadow-2xl rounded-[2.5rem] overflow-hidden backdrop-blur-3xl">
               <CardHeader className="p-8 border-b border-white/5 bg-white/2">
                 <CardTitle className="flex items-center gap-4 text-white font-black uppercase italic tracking-tight text-lg">
-                  <FileText size={24} className="text-primary" /> Monthly History Ledger
+                  <FileText size={24} className="text-primary" /> Permanent History Ledger
                 </CardTitle>
-                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Permanent audit-ready logs for {format(historyMonth, "MMMM yyyy")}</CardDescription>
+                <CardDescription className="text-[9px] font-black uppercase tracking-widest opacity-50">Audit-ready temporal logs for {format(historyMonth, "MMMM yyyy")}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {loadingRecords ? (
@@ -401,11 +408,11 @@ export default function AttendancePage() {
                     <Table>
                       <TableHeader className="bg-white/5">
                         <TableRow className="border-white/5">
-                          <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Date</TableHead>
+                          <TableHead className="px-8 font-black uppercase text-[10px] text-muted-foreground">Temporal Data</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Scholar Identity</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Status</TableHead>
                           <TableHead className="font-black uppercase text-[10px] text-muted-foreground">Attribution</TableHead>
-                          {isAdmin && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Action</TableHead>}
+                          {isAdmin && <TableHead className="text-right px-8 font-black uppercase text-[10px] text-muted-foreground">Authority</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -413,7 +420,7 @@ export default function AttendancePage() {
                           <TableRow key={r.id} className="border-white/5 hover:bg-white/2 transition-colors group">
                             <TableCell className="px-8 py-6">
                               <p className="font-black text-white uppercase italic text-sm">{r.date}</p>
-                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{r.time}</p>
+                              <p className="text-[9px] font-bold text-muted-foreground uppercase opacity-40">{r.day} • {r.time}</p>
                             </TableCell>
                             <TableCell>
                               <p className="font-black text-white uppercase italic text-sm">{r.studentName}</p>
@@ -458,14 +465,6 @@ export default function AttendancePage() {
                             )}
                           </TableRow>
                         ))}
-                        {filteredHistory?.length === 0 && (
-                          <TableRow>
-                            <TableCell colSpan={isAdmin ? 5 : 4} className="py-24 text-center">
-                              <History size={64} className="mx-auto text-white/5 mb-6" />
-                              <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground opacity-20">No matching historical records</p>
-                            </TableCell>
-                          </TableRow>
-                        )}
                       </TableBody>
                     </Table>
                   </div>

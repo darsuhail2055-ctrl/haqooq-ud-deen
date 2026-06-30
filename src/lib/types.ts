@@ -20,6 +20,8 @@ export interface User {
   rollNumber?: string; 
   studentIds?: string[]; 
   gender?: Gender;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Student {
@@ -33,6 +35,8 @@ export interface Student {
   parentId?: string;
   avatar?: string;
   gender: Gender;
+  admissionDate?: string;
+  updatedAt?: string;
 }
 
 export interface Parent {
@@ -43,6 +47,7 @@ export interface Parent {
   address?: string;
   studentIds: string[];
   avatar?: string;
+  linkedDate?: string;
 }
 
 export interface AuditLog {
@@ -63,13 +68,14 @@ export interface AttendanceRecord {
   className: string;
   gender: Gender;
   date: string; // YYYY-MM-DD
+  day: string;  // Monday, Tuesday, etc.
   month: string; // YYYY-MM
   year: string; // YYYY
-  time: string;
+  time: string; // HH:mm
   status: 'Present' | 'Absent' | 'Late';
   markedBy: string;
   markedByName: string;
-  timestamp: string;
+  timestamp: string; // ISO String
 }
 
 export interface FeeStructure {
@@ -89,8 +95,21 @@ export interface FeePayment {
   amountExpected: number;
   amountPaid: number;
   status: 'Paid' | 'Unpaid' | 'Partial';
-  datePaid?: string;
+  datePaid: string; // YYYY-MM-DD
+  timePaid: string; // HH:mm
   recordedBy: string;
   recordedByName: string;
-  updatedAt: string;
+  updatedAt: string; // ISO String
+  dueDate?: string;
+}
+
+export interface Notice {
+  id: string;
+  title: string;
+  content: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string; // ISO String
+  audience: Role | 'ALL' | Role[];
+  authorId: string;
+  authorName: string;
 }
