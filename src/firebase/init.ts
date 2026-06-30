@@ -42,10 +42,10 @@ export function initializeFirebase(): {
 
     if (!cachedFirestore) {
       try {
-        // Idempotent retrieval
+        // Attempt retrieval of already initialized instance
         cachedFirestore = getFirestore(cachedApp);
       } catch (e) {
-        // Initialization with forced connectivity settings for stability
+        // Forced connectivity settings for stability in restricted environments
         cachedFirestore = initializeFirestore(cachedApp, {
           experimentalForceLongPolling: true,
         });

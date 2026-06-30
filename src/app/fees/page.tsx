@@ -65,7 +65,7 @@ export default function FeesPage() {
     if (isStudent && user?.uid) return query(studentsRef, where('id', '==', user.uid));
     if (isParent && profile.studentIds?.length) return query(studentsRef, where('id', 'in', profile.studentIds));
     return null;
-  }, [db, !!profile, isStaff, isStudent, isParent, user?.uid]);
+  }, [db, profile?.id, profile?.role, profile?.studentIds, isStaff, isStudent, isParent, user?.uid]);
 
   const { data: students, loading: studentsLoading } = useCollection<Student>(studentsQuery);
 
@@ -79,9 +79,23 @@ export default function FeesPage() {
     
     if (!isStaff && !isParent && !isStudent) return null;
     return query(q, limit(100));
-  }, [db, !!profile, isStaff, isParent, isStudent, user?.uid]);
+  }, [db, profile?.id, profile?.role, profile?.studentIds, isStaff, isParent, isStudent, user?.uid]);
 
   const { data: historyRecords, loading: historyLoading } = useCollection<FeeTransaction>(monthlyHistoryQuery);
+
+  // Optimized Grouped Data for Ledger
+  const ledgerMap = useMemo(() => {
+    const map: Record<string, { paid: number, transactions: FeeTransaction[] }> = {};
+    if (!historyRecords) return map;
+    
+    historyRecords.forEach(r => {
+      if (r.monthId !== monthId) return;
+      if (!map[r.studentId]) map[r.studentId] = { paid: 0, transactions: [] };
+      map[r.studentId].paid += r.amountPaid;
+      map[r.studentId].transactions.push(r);
+    });
+    return map;
+  }, [historyRecords, monthId]);
 
   const handleUpdateLocal = (studentId: string, value: number) => {
     if (!isHeadAdmin) return;
@@ -103,9 +117,7 @@ export default function FeesPage() {
       const student = students.find(s => s.id === studentId);
       if (!student) return;
 
-      const currentMonthPayments = historyRecords?.filter(r => r.studentId === studentId && r.monthId === monthId) || [];
-      const currentMonthPaidTotal = currentMonthPayments.reduce((acc, r) => acc + r.amountPaid, 0);
-      
+      const currentMonthPaidTotal = ledgerMap[studentId]?.paid || 0;
       const newMonthPaidTotal = currentMonthPaidTotal + additionalAmount;
       const totalAssigned = student.totalFee || 0;
       
@@ -181,15 +193,14 @@ export default function FeesPage() {
     const s = { collected: 0, pending: 0, settledCount: 0 };
     if (!students) return s;
     students.forEach(st => {
-      const payments = historyRecords?.filter(r => r.studentId === st.id && r.monthId === monthId) || [];
-      const paid = payments.reduce((acc, r) => acc + r.amountPaid, 0);
+      const paid = ledgerMap[st.id]?.paid || 0;
       const assigned = st.totalFee || 0;
       s.collected += paid;
       s.pending += Math.max(0, assigned - paid);
       if (paid >= assigned && assigned > 0) s.settledCount++;
     });
     return s;
-  }, [students, historyRecords, monthId]);
+  }, [students, ledgerMap]);
 
   const handleDeleteHistory = async (id: string) => {
     if (!db || !isHeadAdmin) return;
@@ -297,8 +308,7 @@ export default function FeesPage() {
                   </TableHeader>
                   <TableBody>
                     {students?.map((s) => {
-                      const payments = historyRecords?.filter(r => r.studentId === s.id && r.monthId === monthId) || [];
-                      const paid = payments.reduce((acc, r) => acc + r.amountPaid, 0);
+                      const paid = ledgerMap[s.id]?.paid || 0;
                       const assigned = s.totalFee || 0;
                       const status = paid >= assigned && assigned > 0 ? 'Settled' : (paid > 0 ? 'Partial' : 'Unpaid');
                       

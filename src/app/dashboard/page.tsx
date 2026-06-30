@@ -54,7 +54,7 @@ export default function Dashboard() {
   const isStudent = role === 'STUDENT';
   const isStaff = isHeadAdmin || isTeacher;
 
-  // Unified Registry Query (Strictly Filtered & Memoized)
+  // Unified Registry Query
   const registryQuery = useMemoFirebase(() => {
     if (!db || !profileData) return null;
     const studentsRef = collection(db, 'students');
@@ -64,11 +64,11 @@ export default function Dashboard() {
     }
     if (isStudent) return query(studentsRef, where('id', '==', user?.uid));
     return null;
-  }, [db, isStaff, isParent, isStudent, profileData?.studentIds, user?.uid]);
+  }, [db, profileData?.id, profileData?.role, profileData?.studentIds, isStaff, isParent, isStudent, user?.uid]);
   
   const { data: registryList, loading: registryLoading } = useCollection<Student>(registryQuery);
 
-  // Today's Presence Query (Strictly Filtered & Memoized)
+  // Today's Presence Query
   const presenceQuery = useMemoFirebase(() => {
     if (!db || !profileData || !todayDate) return null;
     const attRef = collection(db, 'attendance');
@@ -78,11 +78,11 @@ export default function Dashboard() {
     }
     if (isStudent) return query(attRef, where('date', '==', todayDate), where('studentId', '==', user?.uid));
     return null;
-  }, [db, isStaff, isParent, isStudent, todayDate, profileData?.studentIds, user?.uid]);
+  }, [db, profileData?.id, profileData?.role, profileData?.studentIds, todayDate, isStaff, isParent, isStudent, user?.uid]);
   
   const { data: presenceList } = useCollection<AttendanceRecord>(presenceQuery);
 
-  // Monthly Fee Query (Strictly Filtered & Memoized)
+  // Monthly Fee Query
   const monthlyFeesQuery = useMemoFirebase(() => {
     if (!db || !profileData || !activeMonthId) return null;
     const feeRef = collection(db, 'feeHistory');
@@ -92,7 +92,7 @@ export default function Dashboard() {
     }
     if (isStudent) return query(feeRef, where('monthId', '==', activeMonthId), where('studentId', '==', user?.uid));
     return null;
-  }, [db, isStaff, isParent, isStudent, activeMonthId, profileData?.studentIds, user?.uid]);
+  }, [db, profileData?.id, profileData?.role, profileData?.studentIds, activeMonthId, isStaff, isParent, isStudent, user?.uid]);
 
   const { data: monthlyFees } = useCollection<FeeTransaction>(monthlyFeesQuery);
 
@@ -102,57 +102,79 @@ export default function Dashboard() {
   }, [db]);
   const { data: recentNotices } = useCollection<Notice>(noticesQuery);
 
+  // Optimized Dashboard Stats Engine
   const stats = useMemo(() => {
     const s = {
       total: registryList?.length || 0,
-      boys: registryList?.filter(st => st.gender === 'Male').length || 0,
-      girls: registryList?.filter(st => st.gender === 'Female').length || 0,
-      
-      present: presenceList?.filter(a => a.status === 'Present').length || 0,
-      absent: presenceList?.filter(a => a.status === 'Absent').length || 0,
-      late: presenceList?.filter(a => a.status === 'Late').length || 0,
-
-      boysPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Male').length || 0,
-      boysAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Male').length || 0,
-      boysLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Male').length || 0,
-
-      girlsPresent: presenceList?.filter(a => a.status === 'Present' && a.gender === 'Female').length || 0,
-      girlsAbsent: presenceList?.filter(a => a.status === 'Absent' && a.gender === 'Female').length || 0,
-      girlsLate: presenceList?.filter(a => a.status === 'Late' && a.gender === 'Female').length || 0,
-
+      boys: 0,
+      girls: 0,
+      present: 0,
+      absent: 0,
+      late: 0,
+      boysPresent: 0,
+      boysAbsent: 0,
+      boysLate: 0,
+      girlsPresent: 0,
+      girlsAbsent: 0,
+      girlsLate: 0,
       monthlyPaid: 0,
       monthlyPending: 0,
       monthlySettled: 0,
       monthlyPendingCount: 0,
-
       boysPaid: 0,
       boysPending: 0,
       girlsPaid: 0,
       girlsPending: 0,
     };
-    
-    if (registryList) {
-      registryList.forEach(st => {
-        const record = monthlyFees?.find(f => f.studentId === st.id);
-        const assigned = st.totalFee || 0;
-        const paid = record?.amountPaid || 0;
-        const pending = Math.max(0, assigned - paid);
-        const settled = record?.status === 'Settled';
 
-        s.monthlyPaid += paid;
-        s.monthlyPending += pending;
-        if (settled) s.monthlySettled++;
-        else s.monthlyPendingCount++;
+    if (!registryList) return s;
 
-        if (st.gender === 'Male') {
-          s.boysPaid += paid;
-          s.boysPending += pending;
-        } else {
-          s.girlsPaid += paid;
-          s.girlsPending += pending;
-        }
-      });
-    }
+    // Create fee lookup map for O(1) inside loop
+    const feeMap: Record<string, number> = {};
+    const settledSet = new Set<string>();
+    monthlyFees?.forEach(f => {
+      feeMap[f.studentId] = (feeMap[f.studentId] || 0) + f.amountPaid;
+      if (f.status === 'Settled') settledSet.add(f.studentId);
+    });
+
+    // Create presence lookup map
+    const presenceMap: Record<string, string> = {};
+    presenceList?.forEach(a => { presenceMap[a.studentId] = a.status; });
+
+    registryList.forEach(st => {
+      const isMale = st.gender === 'Male';
+      if (isMale) s.boys++; else s.girls++;
+
+      const status = presenceMap[st.id];
+      if (status === 'Present') {
+        s.present++;
+        if (isMale) s.boysPresent++; else s.girlsPresent++;
+      } else if (status === 'Absent') {
+        s.absent++;
+        if (isMale) s.boysAbsent++; else s.girlsAbsent++;
+      } else if (status === 'Late') {
+        s.late++;
+        if (isMale) s.boysLate++; else s.girlsLate++;
+      }
+
+      const assigned = st.totalFee || 0;
+      const paid = feeMap[st.id] || 0;
+      const pending = Math.max(0, assigned - paid);
+      const isSettled = settledSet.has(st.id) || (paid >= assigned && assigned > 0);
+
+      s.monthlyPaid += paid;
+      s.monthlyPending += pending;
+      if (isSettled) s.monthlySettled++;
+      else s.monthlyPendingCount++;
+
+      if (isMale) {
+        s.boysPaid += paid;
+        s.boysPending += pending;
+      } else {
+        s.girlsPaid += paid;
+        s.girlsPending += pending;
+      }
+    });
     
     return s;
   }, [registryList, presenceList, monthlyFees]);
@@ -295,8 +317,9 @@ export default function Dashboard() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   {registryList.map(scholar => {
                     const attToday = presenceList?.find(a => a.studentId === scholar.id);
-                    const feeRecord = monthlyFees?.find(f => f.studentId === scholar.id);
-                    const isSettled = feeRecord?.status === 'Settled';
+                    const feeRecords = monthlyFees?.filter(f => f.studentId === scholar.id && f.monthId === activeMonthId) || [];
+                    const paidThisMonth = feeRecords.reduce((acc, r) => acc + r.amountPaid, 0);
+                    const isSettled = feeRecords.some(f => f.status === 'Settled') || (paidThisMonth >= (scholar.totalFee || 0) && (scholar.totalFee || 0) > 0);
                     
                     return (
                       <Card key={scholar.id} className="bg-zinc-950 border-white/5 rounded-[3rem] p-10 hover:border-primary/30 transition-all border shadow-2xl relative overflow-hidden group">
@@ -326,7 +349,7 @@ export default function Dashboard() {
                               "font-black uppercase text-[10px] px-4 py-1.5 rounded-xl border-none shadow-lg",
                               isSettled ? "bg-green-600 shadow-green-600/20" : "bg-amber-600 shadow-amber-600/20"
                             )}>
-                              {isSettled ? "Settled" : `Pending: ₹${Math.max(0, (scholar.totalFee || 0) - (feeRecord?.amountPaid || 0))}`}
+                              {isSettled ? "Settled" : `Pending: ₹${Math.max(0, (scholar.totalFee || 0) - paidThisMonth)}`}
                             </Badge>
                           </div>
                         </div>
